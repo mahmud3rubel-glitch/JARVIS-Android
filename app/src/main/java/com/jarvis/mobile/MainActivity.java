@@ -201,8 +201,8 @@ public class MainActivity extends Activity {
                         return a[0] + " is not installed.";
                     }
                 }
-                if (lower.contains("camera") || lower.contains("ক্যামেরা")) { startActivity(new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)); return "Opening camera."; }
-                if (lower.contains("settings") || lower.contains("সেটিংস")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)); return "Opening settings."; }
+                if (lower.contains("camera") || lower.contains("ক্যামেরা") || lower.contains("ক্যামরা")) { startActivity(new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)); return "Opening camera."; }
+                if (lower.contains("settings") || lower.contains("সেটিং")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)); return "Opening settings."; }
                 if (lower.contains("wifi") || lower.contains("ওয়াইফাই")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings."; }
                 if (lower.contains("bluetooth") || lower.contains("ব্লুটুথ")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings."; }
             }
