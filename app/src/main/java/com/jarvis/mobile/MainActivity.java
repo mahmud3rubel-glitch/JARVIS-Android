@@ -158,8 +158,10 @@ public class MainActivity extends Activity {
             boolean off = lower.contains("off") || lower.contains("বন্ধ") || lower.contains("নিভা");
             if (lower.contains("flashlight") || lower.contains("torch") || lower.contains("টর্চ") || lower.contains("ফ্ল্যাশ")) {
                 CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
-                String id = cm.getCameraIdList()[0];
-                cm.setTorchMode(id, !off);
+                String id = null;
+                for (String cid : cm.getCameraIdList()) { Boolean flash = cm.getCameraCharacteristics(cid).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE); if (flash != null && flash) { id = cid; break; } }
+                if (id == null) id = cm.getCameraIdList()[0];
+                cm.setTorchMode(id, off ? false : true);
                 return off ? "Flashlight off." : "Flashlight on.";
             }
             if (lower.contains("volume") || lower.contains("ভলিউম") || lower.contains("সাউন্ড")) {
