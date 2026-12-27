@@ -89,8 +89,7 @@ public class MainActivity extends Activity {
         hud.setLayerInset(0, 0, 0, 0, 0); hud.setLayerInset(1, dp(14), dp(14), dp(14), dp(14)); hud.setLayerInset(2, dp(30), dp(30), dp(30), dp(30));
         orb.setBackground(hud);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(170), dp(170)); op.gravity = Gravity.CENTER; op.topMargin = dp(4); op.bottomMargin = dp(10); root.addView(orb, op);
-        orb.animate().scaleX(1.06f).scaleY(1.06f).alpha(0.8f).setDuration(900).withEndAction(new Runnable() { public void run() { orb.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(900).withEndAction(this).start(); } }).start();
-        orb.animate().rotation(360f).setDuration(24000).setInterpolator(new android.view.animation.LinearInterpolator()).withEndAction(new Runnable() { public void run() { orb.setRotation(0f); orb.animate().rotation(360f).setDuration(24000).setInterpolator(new android.view.animation.LinearInterpolator()).withEndAction(this).start(); } }).start();
+        orb.animate().scaleX(1.06f).scaleY(1.06f).alpha(0.8f).setDuration(900).withEndAction(new Runnable() { public void run() { orb.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(900).withEndAction(this).start(); } }).start(); } }).start();
         TextView tagline = new TextView(this); tagline.setText("HOW CAN I HELP YOU?"); tagline.setTextColor(0xffa7c5d7); tagline.setTextSize(11); tagline.setGravity(Gravity.CENTER); tagline.setPadding(0, 0, 0, dp(12)); root.addView(tagline);
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); messages = new LinearLayout(this); messages.setOrientation(LinearLayout.VERTICAL); scroll.addView(messages);
