@@ -190,8 +190,8 @@ public class MainActivity extends Activity {
                 return "Battery is at " + Math.round(level * 100f / scale) + " percent.";
             }
             // Open apps
-            String[][] apps = {{"youtube","com.google.android.youtube"},{"whatsapp","com.whatsapp"},{"facebook","com.facebook.katana"},{"messenger","com.facebook.orca"},{"chrome","com.android.chrome"},{"instagram","com.instagram.android"},{"telegram","org.telegram.messenger"},{"spotify","com.spotify.music"},{"gmail","com.google.android.gm"},{"maps","com.google.android.apps.maps"}};
-            if (lower.contains("open") || lower.contains("খোল") || lower.contains("চালু কর")) {
+            String[][] apps = {{"youtube","com.google.android.youtube"},{"ইউটিউব","com.google.android.youtube"},{"হোয়াটসঅ্যাপ","com.whatsapp"},{"ফেসবুক","com.facebook.katana"},{"মেসেঞ্জার","com.facebook.orca"},{"ক্রোম","com.android.chrome"},{"ইনস্টাগ্রাম","com.instagram.android"},{"টেলিগ্রাম","org.telegram.messenger"},{"whatsapp","com.whatsapp"},{"facebook","com.facebook.katana"},{"messenger","com.facebook.orca"},{"chrome","com.android.chrome"},{"instagram","com.instagram.android"},{"telegram","org.telegram.messenger"},{"spotify","com.spotify.music"},{"gmail","com.google.android.gm"},{"maps","com.google.android.apps.maps"}};
+            if (lower.contains("open") || lower.contains("ওপেন") || lower.contains("খোল") || lower.contains("চালু কর")) {
                 for (String[] a : apps) {
                     if (lower.contains(a[0])) {
                         android.content.Intent launch = getPackageManager().getLaunchIntentForPackage(a[1]);
