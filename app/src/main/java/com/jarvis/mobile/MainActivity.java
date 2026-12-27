@@ -12,6 +12,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -79,10 +80,17 @@ public class MainActivity extends Activity {
         header.addView(brand); header.addView(version); root.addView(header);
         status = new TextView(this); status.setText("●  ONLINE  •  GEMINI CONNECTION PENDING"); status.setTextColor(0xff83a8bd); status.setTextSize(10); status.setPadding(0, dp(8), 0, dp(12)); root.addView(status);
 
-        TextView orb = new TextView(this); orb.setText("J"); orb.setTextColor(CYAN); orb.setTextSize(46); orb.setGravity(Gravity.CENTER); orb.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff123b5a, 0xff071626}); circle.setShape(GradientDrawable.OVAL); circle.setStroke(dp(2), CYAN); orb.setBackground(circle);
-        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(112), dp(112)); op.gravity = Gravity.CENTER; op.topMargin = dp(6); op.bottomMargin = dp(12); root.addView(orb, op);
-        orb.animate().scaleX(1.08f).scaleY(1.08f).alpha(0.75f).setDuration(900).withEndAction(new Runnable() { public void run() { orb.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(900).withEndAction(this).start(); } }).start();
+        TextView orb = new TextView(this); orb.setText("J"); orb.setTextColor(CYAN); orb.setTextSize(54); orb.setGravity(Gravity.CENTER); orb.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        orb.setShadowLayer(24f, 0f, 0f, CYAN);
+        GradientDrawable outer = new GradientDrawable(); outer.setShape(GradientDrawable.OVAL); outer.setColor(0x00000000); outer.setStroke(dp(1), 0x6635D7FF);
+        GradientDrawable mid = new GradientDrawable(); mid.setShape(GradientDrawable.OVAL); mid.setColor(0x00000000); mid.setStroke(dp(2), 0xaa35D7FF);
+        GradientDrawable core = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff164a70, 0xff071626}); core.setShape(GradientDrawable.OVAL); core.setStroke(dp(3), CYAN);
+        LayerDrawable hud = new LayerDrawable(new android.graphics.drawable.Drawable[]{outer, mid, core});
+        hud.setLayerInset(0, 0, 0, 0, 0); hud.setLayerInset(1, dp(14), dp(14), dp(14), dp(14)); hud.setLayerInset(2, dp(30), dp(30), dp(30), dp(30));
+        orb.setBackground(hud);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(170), dp(170)); op.gravity = Gravity.CENTER; op.topMargin = dp(4); op.bottomMargin = dp(10); root.addView(orb, op);
+        orb.animate().scaleX(1.06f).scaleY(1.06f).alpha(0.8f).setDuration(900).withEndAction(new Runnable() { public void run() { orb.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(900).withEndAction(this).start(); } }).start();
+        orb.animate().rotation(360f).setDuration(24000).setInterpolator(new android.view.animation.LinearInterpolator()).withEndAction(new Runnable() { public void run() { orb.setRotation(0f); orb.animate().rotation(360f).setDuration(24000).setInterpolator(new android.view.animation.LinearInterpolator()).withEndAction(this).start(); } }).start();
         TextView tagline = new TextView(this); tagline.setText("HOW CAN I HELP YOU?"); tagline.setTextColor(0xffa7c5d7); tagline.setTextSize(11); tagline.setGravity(Gravity.CENTER); tagline.setPadding(0, 0, 0, dp(12)); root.addView(tagline);
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); messages = new LinearLayout(this); messages.setOrientation(LinearLayout.VERTICAL); scroll.addView(messages);
