@@ -65,7 +65,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("jarvis", MODE_PRIVATE);
         apiKey = prefs.getString("gemini_key", "");
         buildUi();
-        tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) tts.setLanguage(Locale.getDefault()); });
+        tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) tts.setLanguage(new Locale("bn", "BD")); });
         loadMemory();
         addMessage("JARVIS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
         if (apiKey.isEmpty()) showApiKeyDialog();
@@ -138,7 +138,7 @@ public class MainActivity extends Activity {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         JSONArray contents = loadHistoryArray();
-        JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. The user may speak English or Bangla; reply in the same language. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
+        JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
         JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
         String lp = prompt.toLowerCase(Locale.ROOT);
         if (lp.contains("news") || lp.contains("weather") || lp.contains("search") || lp.contains("খবর") || lp.contains("আবহাওয়া") || lp.contains("today") || lp.contains("আজ")) {
@@ -296,7 +296,7 @@ public class MainActivity extends Activity {
             public void onPartialResults(Bundle b) {}
             public void onEvent(int t, Bundle p) {}
         });
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
         try { recognizer.startListening(i); } catch (Exception e) { listening = false; }
     }
     private void handleSpeech(Bundle b, boolean wakeMode) {
