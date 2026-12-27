@@ -56,6 +56,16 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false, wakeEnabled = false, awaitingCommand = false, manualListening = false;
     private boolean listening = false;
+    private int listenGeneration = 0;
+    private long lastWakeAt = 0;
+    private void log(String msg) { android.util.Log.d("JARVIS_WAKE", System.currentTimeMillis() + " " + msg); }
+    private void scheduleRestart(long delayMs, boolean wakeMode) {
+        final int gen = listenGeneration;
+        micButton.postDelayed(() -> {
+            if (gen != listenGeneration) { log("restart skipped stale gen=" + gen); return; }
+            if (wakeEnabled && !listening && !isFinishing()) { log("restart wakeMode=" + wakeMode); startListening(wakeMode); }
+        }, delayMs);
+    }
     private String apiKey = "";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
@@ -65,7 +75,12 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("jarvis", MODE_PRIVATE);
         apiKey = prefs.getString("gemini_key", "");
         buildUi();
-        tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) tts.setLanguage(new Locale("bn", "BD")); });
+        tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) { tts.setLanguage(new Locale("bn", "BD"));
+            tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                public void onStart(String id) { log("tts start " + id); }
+                public void onDone(String id) { log("tts done " + id); runOnUiThread(() -> { if (wakeEnabled && !listening) scheduleRestart(350, awaitingCommand ? false : true); }); }
+                public void onError(String id) { log("tts error " + id); runOnUiThread(() -> { if (wakeEnabled && !listening) scheduleRestart(500, awaitingCommand ? false : true); }); }
+            }); } });
         loadMemory();
         addMessage("JARVIS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
         if (apiKey.isEmpty()) showApiKeyDialog();
@@ -292,24 +307,28 @@ public class MainActivity extends Activity {
         else { wakeStatus.setText("Wake phrase is off."); awaitingCommand = false; manualListening = false; stopListening(); }
     }
     private void startListening(boolean wakeMode) {
+        if (listening) { log("start skipped already listening wakeMode=" + wakeMode); return; }
+        listening = true;
+        final int gen = ++listenGeneration;
+        log("start gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { Toast.makeText(this, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show(); return; }
         stopListening();
+        listening = true;
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle p) { listening = true; micButton.setText("● LISTENING"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
             public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { listening = false; }
             public void onError(int e) {
+                if (gen != listenGeneration) { log("error stale gen=" + gen + " code=" + e); return; }
+                log("error gen=" + gen + " code=" + e + " wakeMode=" + wakeMode);
                 listening = false;
                 micButton.setText("🎙  TALK");
                 // SpeechRecognizer commonly ends a session after silence or a short timeout.
                 // Retry the command capture if the wake phrase was already heard; otherwise
                 // return to wake-phrase detection. This keeps the in-app loop alive.
                 if (wakeEnabled && !isFinishing()) {
-                    micButton.postDelayed(() -> {
-                        if (wakeEnabled && !listening && !isFinishing()) {
-                            startListening(awaitingCommand ? false : true);
-                        }
-                    }, 1000);
+                    long delay = (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 1500 : (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 400 : 900;
+                    scheduleRestart(delay, awaitingCommand ? false : true);
                 }
             }
             public void onResults(Bundle b) { handleSpeech(b, wakeMode); }
@@ -318,18 +337,24 @@ public class MainActivity extends Activity {
                     ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
                         if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("হায়দার") || l.contains("জারভিস")) {
-                            awaitingCommand = true; speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND");
-                            micButton.postDelayed(() -> startListening(false), 1200); return;
+                            long now = System.currentTimeMillis();
+                            if (now - lastWakeAt < 2500) { log("partial wake debounced"); return; }
+                            lastWakeAt = now; log("partial wake heard: " + t);
+                            awaitingCommand = true; stopListening(); speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND");
+                            scheduleRestart(1400, false); return;
                         } }
                 }
             }
             public void onEvent(int t, Bundle p) {}
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
-        try { recognizer.startListening(i); } catch (Exception e) { listening = false; }
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200);
+        try { recognizer.startListening(i); } catch (Exception e) { log("start failed gen=" + gen + " " + e); listening = false; if (wakeEnabled) scheduleRestart(1200, wakeMode); }
     }
     private void handleSpeech(Bundle b, boolean wakeMode) {
-        listening = false; micButton.setText("🎙  TALK"); ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        log("results wakeMode=" + wakeMode); listening = false; micButton.setText("🎙  TALK"); ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (a != null && !a.isEmpty()) {
             String spoken = a.get(0).trim();
             if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if (al.contains("jarvis") || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
@@ -340,18 +365,12 @@ public class MainActivity extends Activity {
                 if (at >= 0) {
                     String rest = spoken.substring(at + wakeWord.length()).trim();
                     if (!rest.isEmpty()) { awaitingCommand = false; ask(rest); }
-                    else { awaitingCommand = true; speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND"); startListening(false); }
-                } else if (wakeEnabled) { micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 700); }
+                    else { awaitingCommand = true; lastWakeAt = System.currentTimeMillis(); log("final wake heard"); speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND"); scheduleRestart(1400, false); }
+                } else if (wakeEnabled) { log("no wake word in: " + spoken); scheduleRestart(400, true); }
             } else { awaitingCommand = false; manualListening = false; ask(spoken); }
-        } else if (wakeEnabled && !isFinishing()) {
-            micButton.postDelayed(() -> {
-                if (wakeEnabled && !listening && !isFinishing()) {
-                    startListening(awaitingCommand ? false : true);
-                }
-            }, 700);
-        }
+        } else if (wakeEnabled && !isFinishing()) { log("empty results"); scheduleRestart(500, awaitingCommand ? false : true); }
     }
-    private void stopListening() { if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; micButton.setText("🎙  TALK"); }
+    private void stopListening() { listenGeneration++; log("stop gen=" + listenGeneration); if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; micButton.setText("🎙  TALK"); }
 
     @Override protected void onPause() { super.onPause(); stopListening(); }
     @Override protected void onResume() { super.onResume(); if (wakeEnabled && audioGranted()) startListening(true); }
