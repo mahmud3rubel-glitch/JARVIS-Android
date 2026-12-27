@@ -132,7 +132,11 @@ public class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         JSONArray contents = loadHistoryArray();
         JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. The user may speak English or Bangla; reply in the same language. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
-        JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents).put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
+        JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
+        String lp = prompt.toLowerCase(Locale.ROOT);
+        if (lp.contains("news") || lp.contains("weather") || lp.contains("search") || lp.contains("খবর") || lp.contains("আবহাওয়া") || lp.contains("today") || lp.contains("আজ")) {
+            body.put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
+        }
         try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = c.getResponseCode(); BufferedReader r = new BufferedReader(new InputStreamReader(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream(), StandardCharsets.UTF_8)); StringBuilder out = new StringBuilder(); String line; while ((line = r.readLine()) != null) out.append(line);
         JSONObject response = new JSONObject(out.toString());
