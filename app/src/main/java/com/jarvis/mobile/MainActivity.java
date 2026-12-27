@@ -339,8 +339,7 @@ public class MainActivity extends Activity {
                             long now = System.currentTimeMillis();
                             if (now - lastWakeAt < 2500) { log("partial wake debounced"); return; }
                             lastWakeAt = now; log("partial wake heard: " + t);
-                            awaitingCommand = true; stopListening(); speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND");
-                            scheduleRestart(1400, false); return;
+                            awaitingCommand = true; stopListening(); speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND"); return;
                         } }
                 }
             }
@@ -364,7 +363,7 @@ public class MainActivity extends Activity {
                 if (at >= 0) {
                     String rest = spoken.substring(at + wakeWord.length()).trim();
                     if (!rest.isEmpty()) { awaitingCommand = false; ask(rest); }
-                    else { awaitingCommand = true; lastWakeAt = System.currentTimeMillis(); log("final wake heard"); speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND"); scheduleRestart(1400, false); }
+                    else { awaitingCommand = true; lastWakeAt = System.currentTimeMillis(); log("final wake heard"); speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND"); }
                 } else if (wakeEnabled) { log("no wake word in: " + spoken); scheduleRestart(400, true); }
             } else { awaitingCommand = false; manualListening = false; ask(spoken); }
         } else if (wakeEnabled && !isFinishing()) { log("empty results"); scheduleRestart(500, awaitingCommand ? false : true); }
