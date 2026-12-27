@@ -302,7 +302,8 @@ public class MainActivity extends Activity {
     private void handleSpeech(Bundle b, boolean wakeMode) {
         listening = false; micButton.setText("🎙  TALK"); ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (a != null && !a.isEmpty()) {
-            String spoken = a.get(0).trim(); String lower = spoken.toLowerCase(Locale.ROOT);
+            String spoken = a.get(0).trim();
+            if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if (al.contains("jarvis") || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
             if (wakeMode && !awaitingCommand) {
                 String[] wakes = {"hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
                 int at = -1; String wakeWord = "";
