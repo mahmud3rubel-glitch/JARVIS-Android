@@ -154,7 +154,20 @@ public class MainActivity extends Activity {
         recognizer.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle p) { listening = true; micButton.setText("● LISTENING"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
             public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { listening = false; }
-            public void onError(int e) { listening = false; micButton.setText("🎙  TALK"); if (wakeEnabled && wakeMode && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); }
+            public void onError(int e) {
+                listening = false;
+                micButton.setText("🎙  TALK");
+                // SpeechRecognizer commonly ends a session after silence or a short timeout.
+                // Retry the command capture if the wake phrase was already heard; otherwise
+                // return to wake-phrase detection. This keeps the in-app loop alive.
+                if (wakeEnabled && !isFinishing()) {
+                    micButton.postDelayed(() -> {
+                        if (wakeEnabled && !listening && !isFinishing()) {
+                            startListening(awaitingCommand ? false : true);
+                        }
+                    }, 1000);
+                }
+            }
             public void onResults(Bundle b) { handleSpeech(b, wakeMode); }
             public void onPartialResults(Bundle b) {}
             public void onEvent(int t, Bundle p) {}
@@ -174,7 +187,13 @@ public class MainActivity extends Activity {
                     else { awaitingCommand = true; speak("Yes?"); status.setText("◉  YES? SPEAK YOUR COMMAND"); startListening(false); }
                 } else if (wakeEnabled) { micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 700); }
             } else { awaitingCommand = false; manualListening = false; ask(spoken); }
-        } else if (wakeEnabled && wakeMode && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 700);
+        } else if (wakeEnabled && !isFinishing()) {
+            micButton.postDelayed(() -> {
+                if (wakeEnabled && !listening && !isFinishing()) {
+                    startListening(awaitingCommand ? false : true);
+                }
+            }, 700);
+        }
     }
     private void stopListening() { if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; micButton.setText("🎙  TALK"); }
 
