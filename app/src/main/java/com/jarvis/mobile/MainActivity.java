@@ -304,11 +304,13 @@ public class MainActivity extends Activity {
         if (a != null && !a.isEmpty()) {
             String spoken = a.get(0).trim(); String lower = spoken.toLowerCase(Locale.ROOT);
             if (wakeMode && !awaitingCommand) {
-                int at = lower.indexOf("hey jarvis");
+                String[] wakes = {"hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
+                int at = -1; String wakeWord = "";
+                for (String w : wakes) { int i = lower.indexOf(w); if (i >= 0) { at = i; wakeWord = w; break; } }
                 if (at >= 0) {
-                    String rest = spoken.substring(at + "hey jarvis".length()).trim();
+                    String rest = spoken.substring(at + wakeWord.length()).trim();
                     if (!rest.isEmpty()) { awaitingCommand = false; ask(rest); }
-                    else { awaitingCommand = true; speak("Yes?"); status.setText("◉  YES? SPEAK YOUR COMMAND"); startListening(false); }
+                    else { awaitingCommand = true; speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND"); startListening(false); }
                 } else if (wakeEnabled) { micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 700); }
             } else { awaitingCommand = false; manualListening = false; ask(spoken); }
         } else if (wakeEnabled && !isFinishing()) {
