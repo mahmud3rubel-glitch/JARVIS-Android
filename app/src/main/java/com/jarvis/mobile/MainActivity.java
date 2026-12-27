@@ -3,7 +3,10 @@ package com.jarvis.mobile;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.content.Intent;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -79,6 +82,7 @@ public class MainActivity extends Activity {
         TextView orb = new TextView(this); orb.setText("J"); orb.setTextColor(CYAN); orb.setTextSize(46); orb.setGravity(Gravity.CENTER); orb.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff123b5a, 0xff071626}); circle.setShape(GradientDrawable.OVAL); circle.setStroke(dp(2), CYAN); orb.setBackground(circle);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(112), dp(112)); op.gravity = Gravity.CENTER; op.topMargin = dp(6); op.bottomMargin = dp(12); root.addView(orb, op);
+        orb.animate().scaleX(1.08f).scaleY(1.08f).alpha(0.75f).setDuration(900).withEndAction(new Runnable() { public void run() { orb.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(900).withEndAction(this).start(); } }).start();
         TextView tagline = new TextView(this); tagline.setText("HOW CAN I HELP YOU?"); tagline.setTextColor(0xffa7c5d7); tagline.setTextSize(11); tagline.setGravity(Gravity.CENTER); tagline.setPadding(0, 0, 0, dp(12)); root.addView(tagline);
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); messages = new LinearLayout(this); messages.setOrientation(LinearLayout.VERTICAL); scroll.addView(messages);
@@ -110,6 +114,8 @@ public class MainActivity extends Activity {
         addMessage("YOU", prompt);
         String lower = prompt.toLowerCase(Locale.ROOT).trim();
         if (lower.equals("clear memory") || lower.equals("memory clear") || lower.contains("স্মৃতি মুছে")) { prefs.edit().remove("memory_history").apply(); addMessage("JARVIS", "Memory cleared."); speak("Memory cleared."); return; }
+        String control = phoneControl(lower);
+        if (control != null) { saveTurn("user", prompt); saveTurn("model", control); addMessage("JARVIS", control); speak(control); return; }
         saveTurn("user", prompt); status.setText("◌  THINKING  •  CONTACTING GEMINI");
         if (apiKey.isEmpty()) { status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
         worker.execute(() -> {
@@ -126,7 +132,7 @@ public class MainActivity extends Activity {
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         JSONArray contents = loadHistoryArray();
         JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. The user may speak English or Bangla; reply in the same language. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
-        JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
+        JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents).put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
         try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = c.getResponseCode(); BufferedReader r = new BufferedReader(new InputStreamReader(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream(), StandardCharsets.UTF_8)); StringBuilder out = new StringBuilder(); String line; while ((line = r.readLine()) != null) out.append(line);
         JSONObject response = new JSONObject(out.toString());
@@ -134,6 +140,31 @@ public class MainActivity extends Activity {
         JSONArray candidates = response.getJSONArray("candidates"); return candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "I received an empty response.").trim();
     }
 
+
+    private String phoneControl(String lower) {
+        try {
+            boolean on = lower.contains("on") || lower.contains("জ্বাল") || lower.contains("চালু") || lower.contains("খোল");
+            boolean off = lower.contains("off") || lower.contains("বন্ধ") || lower.contains("নিভা");
+            if (lower.contains("flashlight") || lower.contains("torch") || lower.contains("টর্চ") || lower.contains("ফ্ল্যাশ")) {
+                CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+                String id = cm.getCameraIdList()[0];
+                cm.setTorchMode(id, !off);
+                return off ? "Flashlight off." : "Flashlight on.";
+            }
+            if (lower.contains("volume") || lower.contains("ভলিউম") || lower.contains("সাউন্ড")) {
+                AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
+                int target = cur;
+                if (lower.contains("max") || lower.contains("full") || lower.contains("বাড়া") || lower.contains("up")) target = Math.min(max, cur + Math.max(1, max/4));
+                else if (lower.contains("mute") || lower.contains("বন্ধ")) target = 0;
+                else if (lower.contains("down") || lower.contains("কমা")) target = Math.max(0, cur - Math.max(1, max/4));
+                am.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
+                return "Volume set to " + Math.round(target * 100f / max) + " percent.";
+            }
+        } catch (Exception e) { return "Phone control failed: " + safeMessage(e.getMessage()); }
+        return null;
+    }
     private JSONArray loadHistoryArray() {
         try { String raw = prefs.getString("memory_history", "[]"); JSONArray a = new JSONArray(raw); JSONArray out = new JSONArray();
             for (int i = 0; i < a.length(); i++) { JSONObject t = a.getJSONObject(i); out.put(new JSONObject().put("role", t.optString("role","user")).put("parts", new JSONArray().put(new JSONObject().put("text", t.optString("text",""))))); }
