@@ -1,0 +1,184 @@
+package com.jarvis.mobile;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.view.Gravity;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+    private static final int REQ_AUDIO = 41;
+    private static final int BG = Color.rgb(5, 11, 22);
+    private static final int PANEL = Color.rgb(12, 25, 43);
+    private static final int CYAN = Color.rgb(53, 215, 255);
+    private LinearLayout root, messages;
+    private EditText input;
+    private TextView status, wakeStatus;
+    private Button micButton, wakeButton;
+    private SpeechRecognizer recognizer;
+    private TextToSpeech tts;
+    private boolean ttsReady = false, wakeEnabled = false, awaitingCommand = false, manualListening = false;
+    private boolean listening = false;
+    private String apiKey = "";
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private SharedPreferences prefs;
+
+    @Override public void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        prefs = getSharedPreferences("jarvis", MODE_PRIVATE);
+        apiKey = prefs.getString("gemini_key", "");
+        buildUi();
+        tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) tts.setLanguage(Locale.getDefault()); });
+        addMessage("JARVIS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
+        if (apiKey.isEmpty()) showApiKeyDialog();
+    }
+
+    private void buildUi() {
+        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(18), dp(18), dp(18), dp(12)); root.setBackgroundColor(BG);
+        setContentView(root);
+        LinearLayout header = new LinearLayout(this); header.setGravity(Gravity.CENTER_VERTICAL); header.setOrientation(LinearLayout.HORIZONTAL);
+        TextView brand = new TextView(this); brand.setText("J.A.R.V.I.S"); brand.setTextColor(CYAN); brand.setTextSize(23); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        TextView version = new TextView(this); version.setText("  /  ANDROID 2.0"); version.setTextColor(0xff7894ad); version.setTextSize(10);
+        header.addView(brand); header.addView(version); root.addView(header);
+        status = new TextView(this); status.setText("●  ONLINE  •  GEMINI CONNECTION PENDING"); status.setTextColor(0xff83a8bd); status.setTextSize(10); status.setPadding(0, dp(8), 0, dp(12)); root.addView(status);
+
+        TextView orb = new TextView(this); orb.setText("J"); orb.setTextColor(CYAN); orb.setTextSize(46); orb.setGravity(Gravity.CENTER); orb.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xff123b5a, 0xff071626}); circle.setShape(GradientDrawable.OVAL); circle.setStroke(dp(2), CYAN); orb.setBackground(circle);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(112), dp(112)); op.gravity = Gravity.CENTER; op.topMargin = dp(6); op.bottomMargin = dp(12); root.addView(orb, op);
+        TextView tagline = new TextView(this); tagline.setText("HOW CAN I HELP YOU?"); tagline.setTextColor(0xffa7c5d7); tagline.setTextSize(11); tagline.setGravity(Gravity.CENTER); tagline.setPadding(0, 0, 0, dp(12)); root.addView(tagline);
+
+        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); messages = new LinearLayout(this); messages.setOrientation(LinearLayout.VERTICAL); scroll.addView(messages);
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1); root.addView(scroll, sp);
+        input = new EditText(this); input.setSingleLine(false); input.setMinLines(1); input.setMaxLines(3); input.setTextColor(Color.WHITE); input.setHintTextColor(0xff7894ad); input.setHint("Message JARVIS..."); input.setTextSize(15); input.setPadding(dp(14), dp(10), dp(14), dp(10)); input.setBackground(round(PANEL, 14, 0xff24435b)); input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        root.addView(input, new LinearLayout.LayoutParams(-1, -2));
+        input.setOnEditorActionListener((v, action, event) -> { if (action == EditorInfo.IME_ACTION_SEND) { sendTyped(); return true; } return false; });
+
+        LinearLayout controls = new LinearLayout(this); controls.setOrientation(LinearLayout.HORIZONTAL); controls.setGravity(Gravity.CENTER); controls.setPadding(0, dp(10), 0, 0); root.addView(controls);
+        Button send = button("SEND", true); controls.addView(send, weight()); send.setOnClickListener(v -> sendTyped());
+        micButton = button("🎙  TALK", false); controls.addView(micButton, weight()); micButton.setOnClickListener(v -> startManualListening());
+        wakeButton = button("WAKE: OFF", false); controls.addView(wakeButton, weight()); wakeButton.setOnClickListener(v -> toggleWake());
+        wakeStatus = new TextView(this); wakeStatus.setText("Wake phrase works while this app is open and active."); wakeStatus.setTextColor(0xff718ba1); wakeStatus.setTextSize(10); wakeStatus.setGravity(Gravity.CENTER); wakeStatus.setPadding(0, dp(8), 0, 0); root.addView(wakeStatus);
+        TextView settings = new TextView(this); settings.setText("GEMINI SETTINGS  ·  PRIVACY  ·  HELP"); settings.setTextColor(CYAN); settings.setGravity(Gravity.CENTER); settings.setTextSize(10); settings.setPadding(0, dp(12), 0, 0); root.addView(settings); settings.setOnClickListener(v -> showApiKeyDialog());
+    }
+
+    private LinearLayout.LayoutParams weight() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(46), 1); p.setMargins(dp(3), 0, dp(3), 0); return p; }
+    private Button button(String label, boolean primary) { Button b = new Button(this); b.setText(label); b.setTextSize(10); b.setAllCaps(false); b.setTextColor(primary ? BG : CYAN); b.setBackground(round(primary ? CYAN : PANEL, 12, primary ? CYAN : 0xff24435b)); return b; }
+    private GradientDrawable round(int color, int radius, int stroke) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); if (stroke != 0) d.setStroke(dp(1), stroke); return d; }
+    private int dp(int x) { return (int)(x * getResources().getDisplayMetrics().density + .5f); }
+
+    private void addMessage(String who, String text) {
+        TextView label = new TextView(this); label.setText(who.equals("YOU") ? "YOU" : "JARVIS"); label.setTextColor(who.equals("YOU") ? 0xff8ba4bb : CYAN); label.setTextSize(9); label.setTypeface(null, Typeface.BOLD); label.setPadding(0, dp(8), 0, dp(3)); messages.addView(label);
+        TextView body = new TextView(this); body.setText(text); body.setTextColor(0xffe4f1fa); body.setTextSize(14); body.setPadding(dp(12), dp(10), dp(12), dp(10)); body.setBackground(round(PANEL, 12, 0xff1c3850)); messages.addView(body);
+    }
+
+    private void sendTyped() { String text = input.getText().toString().trim(); if (!text.isEmpty()) { input.setText(""); ask(text); } }
+    private void ask(String prompt) {
+        addMessage("YOU", prompt); status.setText("◌  THINKING  •  CONTACTING GEMINI");
+        if (apiKey.isEmpty()) { status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
+        worker.execute(() -> {
+            String answer;
+            try { answer = callGemini(prompt); }
+            catch (Exception e) { answer = "I couldn't reach Gemini: " + safeMessage(e.getMessage()); }
+            final String result = answer;
+            runOnUiThread(() -> { addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
+        });
+    }
+
+    private String callGemini(String prompt) throws Exception {
+        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
+        HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        JSONObject part = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant. Be concise, friendly, and clear. The user may speak English or Bangla; reply in the same language. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed. User request: " + prompt);
+        JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(part))));
+        try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int code = c.getResponseCode(); BufferedReader r = new BufferedReader(new InputStreamReader(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream(), StandardCharsets.UTF_8)); StringBuilder out = new StringBuilder(); String line; while ((line = r.readLine()) != null) out.append(line);
+        JSONObject response = new JSONObject(out.toString());
+        if (code < 200 || code >= 300) throw new Exception(response.optJSONObject("error") != null ? response.getJSONObject("error").optString("message", "HTTP " + code) : "HTTP " + code);
+        JSONArray candidates = response.getJSONArray("candidates"); return candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "I received an empty response.").trim();
+    }
+    private String safeMessage(String s) { if (s == null) return "Unknown error"; return s.length() > 220 ? s.substring(0, 220) : s; }
+
+    private void speak(String text) { if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply"); }
+    private void showApiKeyDialog() {
+        EditText field = new EditText(this); field.setSingleLine(true); field.setHint("Gemini API key"); field.setInputType( android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); field.setText(apiKey);
+        LinearLayout box = new LinearLayout(this); box.setPadding(dp(20), dp(8), dp(20), 0); box.addView(field);
+        new AlertDialog.Builder(this).setTitle("Connect Gemini").setMessage("Enter a Gemini API key from Google AI Studio. The key is stored only in this app's private preferences. Never share it.").setView(box).setNegativeButton("CANCEL", null).setPositiveButton("SAVE", (d, w) -> { apiKey = field.getText().toString().trim(); prefs.edit().putString("gemini_key", apiKey).apply(); status.setText(apiKey.isEmpty() ? "●  API KEY REQUIRED" : "●  ONLINE  •  GEMINI READY"); }).show();
+    }
+
+    private boolean audioGranted() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+    private void ensureAudio(Runnable action) { if (audioGranted()) action.run(); else requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO); }
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) { super.onRequestPermissionsResult(request, permissions, results); if (request == REQ_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) { if (manualListening) startListening(false); else if (wakeEnabled) startListening(true); } }
+
+    private void startManualListening() { manualListening = true; ensureAudio(() -> startListening(false)); }
+    private void toggleWake() {
+        wakeEnabled = !wakeEnabled; wakeButton.setText(wakeEnabled ? "WAKE: ON" : "WAKE: OFF");
+        if (wakeEnabled) { wakeStatus.setText("Listening for “Hey JARVIS” while app is open."); ensureAudio(() -> startListening(true)); }
+        else { wakeStatus.setText("Wake phrase is off."); awaitingCommand = false; manualListening = false; stopListening(); }
+    }
+    private void startListening(boolean wakeMode) {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { Toast.makeText(this, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show(); return; }
+        stopListening();
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        recognizer.setRecognitionListener(new RecognitionListener() {
+            public void onReadyForSpeech(Bundle p) { listening = true; micButton.setText("● LISTENING"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
+            public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { listening = false; }
+            public void onError(int e) { listening = false; micButton.setText("🎙  TALK"); if (wakeEnabled && wakeMode && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); }
+            public void onResults(Bundle b) { handleSpeech(b, wakeMode); }
+            public void onPartialResults(Bundle b) {}
+            public void onEvent(int t, Bundle p) {}
+        });
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault());
+        try { recognizer.startListening(i); } catch (Exception e) { listening = false; }
+    }
+    private void handleSpeech(Bundle b, boolean wakeMode) {
+        listening = false; micButton.setText("🎙  TALK"); ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (a != null && !a.isEmpty()) {
+            String spoken = a.get(0).trim(); String lower = spoken.toLowerCase(Locale.ROOT);
+            if (wakeMode && !awaitingCommand) {
+                int at = lower.indexOf("hey jarvis");
+                if (at >= 0) {
+                    String rest = spoken.substring(at + "hey jarvis".length()).trim();
+                    if (!rest.isEmpty()) { awaitingCommand = false; ask(rest); }
+                    else { awaitingCommand = true; speak("Yes?"); status.setText("◉  YES? SPEAK YOUR COMMAND"); startListening(false); }
+                } else if (wakeEnabled) { micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 700); }
+            } else { awaitingCommand = false; manualListening = false; ask(spoken); }
+        } else if (wakeEnabled && wakeMode && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 700);
+    }
+    private void stopListening() { if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; micButton.setText("🎙  TALK"); }
+
+    @Override protected void onPause() { super.onPause(); stopListening(); }
+    @Override protected void onResume() { super.onResume(); if (wakeEnabled && audioGranted()) startListening(true); }
+    @Override protected void onDestroy() { stopListening(); if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
+}
