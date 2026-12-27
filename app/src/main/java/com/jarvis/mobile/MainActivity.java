@@ -121,6 +121,22 @@ public class MainActivity extends Activity {
         addMessage("YOU", prompt);
         String lower = prompt.toLowerCase(Locale.ROOT).trim();
         if (lower.equals("clear memory") || lower.equals("memory clear") || lower.contains("স্মৃতি মুছে")) { prefs.edit().remove("memory_history").apply(); addMessage("JARVIS", "Memory cleared."); speak("Memory cleared."); return; }
+        if (lower.contains("weather") || lower.contains("আবহাওয়া") || lower.contains("তাপমাত্রা")) {
+            saveTurn("user", prompt); status.setText("◌  আবহাওয়া আনছি");
+            worker.execute(() -> {
+                String w;
+                try {
+                    java.net.URL u = new java.net.URL("https://wttr.in/Riyadh?format=%C+%t");
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) u.openConnection();
+                    c.setConnectTimeout(6000); c.setReadTimeout(6000);
+                    java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()));
+                    w = "রিয়াদের আবহাওয়া: " + r.readLine(); r.close();
+                } catch (Exception e) { w = "আবহাওয়া আনতে পারলাম না, ইন্টারনেট চেক করো।"; }
+                final String result = w;
+                runOnUiThread(() -> { saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); });
+            });
+            return;
+        }
         String control = phoneControl(lower, prompt);
         if (control != null) { saveTurn("user", prompt); saveTurn("model", control); addMessage("JARVIS", control); speak(control); return; }
         saveTurn("user", prompt); status.setText("◌  THINKING  •  CONTACTING GEMINI");
@@ -140,7 +156,7 @@ public class MainActivity extends Activity {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         JSONArray contents = loadHistoryArray();
-        JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
+        JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. Greet with আসসালামু আলাইকুম or হ্যালো, never নমস্কার. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
         JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
         String lp = prompt.toLowerCase(Locale.ROOT);
         if (allowSearch && (lp.contains("news") || lp.contains("weather") || lp.contains("search") || lp.contains("খবর") || lp.contains("আবহাওয়া") || lp.contains("today") || lp.contains("আজ"))) {
@@ -178,18 +194,19 @@ public class MainActivity extends Activity {
                 return "Volume set to " + Math.round(target * 100f / max) + " percent.";
             }
 
+
             // Time and date
             if (lower.contains("time") || lower.contains("সময়") || lower.contains("কয়টা বাজে")) {
-                return "Now it is " + new java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(new java.util.Date()) + ".";
+                return "এখন " + new java.text.SimpleDateFormat("h:mm a", new Locale("bn","BD")).format(new java.util.Date()) + " বাজে।";
             }
             if (lower.contains("date") || lower.contains("তারিখ") || lower.contains("আজ কি বার")) {
-                return "Today is " + new java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(new java.util.Date()) + ".";
+                return "আজ " + new java.text.SimpleDateFormat("EEEE, d MMMM yyyy", new Locale("bn","BD")).format(new java.util.Date()) + "।";
             }
             if (lower.contains("battery") || lower.contains("ব্যাটারি") || lower.contains("চার্জ")) {
                 android.content.Intent bat = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
                 int level = bat.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
                 int scale = bat.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
-                return "Battery is at " + Math.round(level * 100f / scale) + " percent.";
+                return "ব্যাটারি " + Math.round(level * 100f / scale) + " শতাংশ আছে।";
             }
             // Open apps
             String[][] apps = {{"youtube","com.google.android.youtube"},{"ইউটিউব","com.google.android.youtube"},{"হোয়াটসঅ্যাপ","com.whatsapp"},{"ফেসবুক","com.facebook.katana"},{"মেসেঞ্জার","com.facebook.orca"},{"ক্রোম","com.android.chrome"},{"ইনস্টাগ্রাম","com.instagram.android"},{"টেলিগ্রাম","org.telegram.messenger"},{"whatsapp","com.whatsapp"},{"facebook","com.facebook.katana"},{"messenger","com.facebook.orca"},{"chrome","com.android.chrome"},{"instagram","com.instagram.android"},{"telegram","org.telegram.messenger"},{"spotify","com.spotify.music"},{"gmail","com.google.android.gm"},{"maps","com.google.android.apps.maps"}};
@@ -207,8 +224,9 @@ public class MainActivity extends Activity {
                 if (lower.contains("bluetooth") || lower.contains("ব্লুটুথ")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings."; }
             }
             // Alarm: "alarm 7" / "alarm 7:30"
-            if (lower.contains("alarm") || lower.contains("অ্যালার্ম")) {
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(lower);
+            if (lower.contains("alarm") || lower.contains("অ্যালার্ম") || lower.contains("এলার্ম")) {
+                String norm = lower.replace("একটা","1").replace("দুইটা","2").replace("তিনটা","3").replace("চারটা","4").replace("পাঁচটা","5").replace("ছয়টা","6").replace("সাতটা","7").replace("আটটা","8").replace("নয়টা","9").replace("দশটা","10").replace("এগারোটা","11").replace("বারোটা","12").replace("এলার্ম","alarm").replace("অ্যালার্ম","alarm");
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(norm);
                 if (m.find()) {
                     int hour = Integer.parseInt(m.group(1));
                     int minute = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
@@ -295,7 +313,16 @@ public class MainActivity extends Activity {
                 }
             }
             public void onResults(Bundle b) { handleSpeech(b, wakeMode); }
-            public void onPartialResults(Bundle b) {}
+            public void onPartialResults(Bundle b) {
+                if (wakeMode && !awaitingCommand) {
+                    ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
+                        if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("হায়দার") || l.contains("জারভিস")) {
+                            awaitingCommand = true; speak("হ্যাঁ, বলুন"); status.setText("◉  YES? SPEAK YOUR COMMAND");
+                            micButton.postDelayed(() -> startListening(false), 1200); return;
+                        } }
+                }
+            }
             public void onEvent(int t, Bundle p) {}
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
