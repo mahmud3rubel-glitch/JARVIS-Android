@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
         apiKey = prefs.getString("gemini_key", "");
         buildUi();
         tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) tts.setLanguage(Locale.getDefault()); });
+        loadMemory();
         addMessage("JARVIS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
         if (apiKey.isEmpty()) showApiKeyDialog();
     }
@@ -106,27 +107,50 @@ public class MainActivity extends Activity {
 
     private void sendTyped() { String text = input.getText().toString().trim(); if (!text.isEmpty()) { input.setText(""); ask(text); } }
     private void ask(String prompt) {
-        addMessage("YOU", prompt); status.setText("◌  THINKING  •  CONTACTING GEMINI");
+        addMessage("YOU", prompt);
+        String lower = prompt.toLowerCase(Locale.ROOT).trim();
+        if (lower.equals("clear memory") || lower.equals("memory clear") || lower.contains("স্মৃতি মুছে")) { prefs.edit().remove("memory_history").apply(); addMessage("JARVIS", "Memory cleared."); speak("Memory cleared."); return; }
+        saveTurn("user", prompt); status.setText("◌  THINKING  •  CONTACTING GEMINI");
         if (apiKey.isEmpty()) { status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
         worker.execute(() -> {
             String answer;
             try { answer = callGemini(prompt); }
             catch (Exception e) { answer = "I couldn't reach Gemini: " + safeMessage(e.getMessage()); }
             final String result = answer;
-            runOnUiThread(() -> { addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
+            runOnUiThread(() -> { saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
         });
     }
 
     private String callGemini(String prompt) throws Exception {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        JSONObject part = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant. Be concise, friendly, and clear. The user may speak English or Bangla; reply in the same language. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed. User request: " + prompt);
-        JSONObject body = new JSONObject().put("contents", new JSONArray().put(new JSONObject().put("parts", new JSONArray().put(part))));
+        JSONArray contents = loadHistoryArray();
+        JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. The user may speak English or Bangla; reply in the same language. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
+        JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
         try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
         int code = c.getResponseCode(); BufferedReader r = new BufferedReader(new InputStreamReader(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream(), StandardCharsets.UTF_8)); StringBuilder out = new StringBuilder(); String line; while ((line = r.readLine()) != null) out.append(line);
         JSONObject response = new JSONObject(out.toString());
         if (code < 200 || code >= 300) throw new Exception(response.optJSONObject("error") != null ? response.getJSONObject("error").optString("message", "HTTP " + code) : "HTTP " + code);
         JSONArray candidates = response.getJSONArray("candidates"); return candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "I received an empty response.").trim();
+    }
+
+    private JSONArray loadHistoryArray() {
+        try { String raw = prefs.getString("memory_history", "[]"); JSONArray a = new JSONArray(raw); JSONArray out = new JSONArray();
+            for (int i = 0; i < a.length(); i++) { JSONObject t = a.getJSONObject(i); out.put(new JSONObject().put("role", t.optString("role","user")).put("parts", new JSONArray().put(new JSONObject().put("text", t.optString("text",""))))); }
+            return out;
+        } catch (Exception e) { return new JSONArray(); }
+    }
+    private void saveTurn(String role, String text) {
+        try { JSONArray a = new JSONArray(prefs.getString("memory_history", "[]")); a.put(new JSONObject().put("role", role).put("text", text));
+            while (a.length() > 60) a.remove(0);
+            prefs.edit().putString("memory_history", a.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+    private void loadMemory() {
+        try { JSONArray a = new JSONArray(prefs.getString("memory_history", "[]"));
+            int start = Math.max(0, a.length() - 20);
+            for (int i = start; i < a.length(); i++) { JSONObject t = a.getJSONObject(i); addMessage(t.optString("role").equals("model") ? "JARVIS" : "YOU", t.optString("text","")); }
+        } catch (Exception ignored) {}
     }
     private String safeMessage(String s) { if (s == null) return "Unknown error"; return s.length() > 220 ? s.substring(0, 220) : s; }
 
