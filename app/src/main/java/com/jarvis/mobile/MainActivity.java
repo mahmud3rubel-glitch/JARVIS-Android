@@ -121,7 +121,7 @@ public class MainActivity extends Activity {
         addMessage("YOU", prompt);
         String lower = prompt.toLowerCase(Locale.ROOT).trim();
         if (lower.equals("clear memory") || lower.equals("memory clear") || lower.contains("স্মৃতি মুছে")) { prefs.edit().remove("memory_history").apply(); addMessage("JARVIS", "Memory cleared."); speak("Memory cleared."); return; }
-        String control = phoneControl(lower);
+        String control = phoneControl(lower, prompt);
         if (control != null) { saveTurn("user", prompt); saveTurn("model", control); addMessage("JARVIS", control); speak(control); return; }
         saveTurn("user", prompt); status.setText("◌  THINKING  •  CONTACTING GEMINI");
         if (apiKey.isEmpty()) { status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
@@ -152,7 +152,7 @@ public class MainActivity extends Activity {
     }
 
 
-    private String phoneControl(String lower) {
+    private String phoneControl(String lower, String prompt) {
         try {
             boolean on = lower.contains("on") || lower.contains("জ্বাল") || lower.contains("চালু") || lower.contains("খোল");
             boolean off = lower.contains("off") || lower.contains("বন্ধ") || lower.contains("নিভা");
@@ -174,6 +174,62 @@ public class MainActivity extends Activity {
                 else if (lower.contains("down") || lower.contains("কমা")) target = Math.max(0, cur - Math.max(1, max/4));
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
                 return "Volume set to " + Math.round(target * 100f / max) + " percent.";
+            }
+
+            // Time and date
+            if (lower.contains("time") || lower.contains("সময়") || lower.contains("কয়টা বাজে")) {
+                return "Now it is " + new java.text.SimpleDateFormat("h:mm a", Locale.getDefault()).format(new java.util.Date()) + ".";
+            }
+            if (lower.contains("date") || lower.contains("তারিখ") || lower.contains("আজ কি বার")) {
+                return "Today is " + new java.text.SimpleDateFormat("EEEE, d MMMM yyyy", Locale.getDefault()).format(new java.util.Date()) + ".";
+            }
+            if (lower.contains("battery") || lower.contains("ব্যাটারি") || lower.contains("চার্জ")) {
+                android.content.Intent bat = registerReceiver(null, new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+                int level = bat.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                int scale = bat.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                return "Battery is at " + Math.round(level * 100f / scale) + " percent.";
+            }
+            // Open apps
+            String[][] apps = {{"youtube","com.google.android.youtube"},{"whatsapp","com.whatsapp"},{"facebook","com.facebook.katana"},{"messenger","com.facebook.orca"},{"chrome","com.android.chrome"},{"instagram","com.instagram.android"},{"telegram","org.telegram.messenger"},{"spotify","com.spotify.music"},{"gmail","com.google.android.gm"},{"maps","com.google.android.apps.maps"}};
+            if (lower.contains("open") || lower.contains("খোল") || lower.contains("চালু কর")) {
+                for (String[] a : apps) {
+                    if (lower.contains(a[0])) {
+                        android.content.Intent launch = getPackageManager().getLaunchIntentForPackage(a[1]);
+                        if (launch != null) { startActivity(launch); return "Opening " + a[0] + "."; }
+                        return a[0] + " is not installed.";
+                    }
+                }
+                if (lower.contains("camera") || lower.contains("ক্যামেরা")) { startActivity(new android.content.Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)); return "Opening camera."; }
+                if (lower.contains("settings") || lower.contains("সেটিংস")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_SETTINGS)); return "Opening settings."; }
+                if (lower.contains("wifi") || lower.contains("ওয়াইফাই")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_WIFI_SETTINGS)); return "Opening Wi-Fi settings."; }
+                if (lower.contains("bluetooth") || lower.contains("ব্লুটুথ")) { startActivity(new android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)); return "Opening Bluetooth settings."; }
+            }
+            // Alarm: "alarm 7" / "alarm 7:30"
+            if (lower.contains("alarm") || lower.contains("অ্যালার্ম")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d{1,2})(?::(\\d{2}))?").matcher(lower);
+                if (m.find()) {
+                    int hour = Integer.parseInt(m.group(1));
+                    int minute = m.group(2) != null ? Integer.parseInt(m.group(2)) : 0;
+                    android.content.Intent alarm = new android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
+                    alarm.putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour);
+                    alarm.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute);
+                    alarm.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JARVIS alarm");
+                    alarm.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false);
+                    startActivity(alarm);
+                    return "Alarm set for " + hour + ":" + String.format("%02d", minute) + ".";
+                }
+                return "Tell me the alarm time, like: alarm 7:30";
+            }
+            // Notes
+            if (lower.startsWith("note ") || lower.startsWith("নোট ")) {
+                String note = prompt.substring(prompt.indexOf(' ') + 1);
+                String old = prefs.getString("notes", "");
+                prefs.edit().putString("notes", old.isEmpty() ? note : old + "\n" + note).apply();
+                return "Note saved.";
+            }
+            if (lower.contains("my notes") || lower.contains("আমার নোট")) {
+                String notes = prefs.getString("notes", "");
+                return notes.isEmpty() ? "You have no saved notes." : "Your notes:\n" + notes;
             }
         } catch (Exception e) { return "Phone control failed: " + safeMessage(e.getMessage()); }
         return null;
