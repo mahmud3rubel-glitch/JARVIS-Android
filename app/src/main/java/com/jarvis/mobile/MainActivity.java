@@ -335,7 +335,7 @@ public class MainActivity extends Activity {
                 if (wakeMode && !awaitingCommand) {
                     ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
-                        if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("হায়দার") || l.contains("জারভিস")) {
+                        status.setText("◉  শুনছি: " + t); if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("হায়দার") || l.contains("জারভিস") || l.contains("জার্ভিস") || l.contains("হেই")) {
                             long now = System.currentTimeMillis();
                             if (now - lastWakeAt < 2500) { log("partial wake debounced"); return; }
                             lastWakeAt = now; log("partial wake heard: " + t);
