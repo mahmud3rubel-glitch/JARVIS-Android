@@ -308,12 +308,11 @@ public class MainActivity extends Activity {
     }
     private void startListening(boolean wakeMode) {
         if (listening) { log("start skipped already listening wakeMode=" + wakeMode); return; }
-        listening = true;
-        final int gen = ++listenGeneration;
-        log("start gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { Toast.makeText(this, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show(); return; }
         stopListening();
         listening = true;
+        final int gen = ++listenGeneration;
+        log("start gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle p) { listening = true; micButton.setText("● LISTENING"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
