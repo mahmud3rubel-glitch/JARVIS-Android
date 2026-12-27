@@ -128,20 +128,22 @@ public class MainActivity extends Activity {
         worker.execute(() -> {
             String answer;
             try { answer = callGemini(prompt); }
-            catch (Exception e) { answer = "I couldn't reach Gemini: " + safeMessage(e.getMessage()); }
+            catch (Exception e1) { if (e1.getMessage() != null && e1.getMessage().contains("quota")) { try { answer = callGeminiNoSearch(prompt); } catch (Exception e2) { answer = "I couldn't reach Gemini: " + safeMessage(e2.getMessage()); } } else answer = "I couldn't reach Gemini: " + safeMessage(e1.getMessage()); }
             final String result = answer;
             runOnUiThread(() -> { saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
         });
     }
 
-    private String callGemini(String prompt) throws Exception {
+    private String callGemini(String prompt) throws Exception { return callGemini(prompt, true); }
+    private String callGeminiNoSearch(String prompt) throws Exception { return callGemini(prompt, false); }
+    private String callGemini(String prompt, boolean allowSearch) throws Exception {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         JSONArray contents = loadHistoryArray();
         JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with persistent memory of this conversation. Remember facts the user shares (name, preferences, plans) and use them naturally later. Be concise, friendly, and clear. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
         JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
         String lp = prompt.toLowerCase(Locale.ROOT);
-        if (lp.contains("news") || lp.contains("weather") || lp.contains("search") || lp.contains("খবর") || lp.contains("আবহাওয়া") || lp.contains("today") || lp.contains("আজ")) {
+        if (allowSearch && (lp.contains("news") || lp.contains("weather") || lp.contains("search") || lp.contains("খবর") || lp.contains("আবহাওয়া") || lp.contains("today") || lp.contains("আজ"))) {
             body.put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
         }
         try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
@@ -156,7 +158,7 @@ public class MainActivity extends Activity {
         try {
             boolean on = lower.contains("on") || lower.contains("জ্বাল") || lower.contains("চালু") || lower.contains("খোল");
             boolean off = lower.contains("off") || lower.contains("বন্ধ") || lower.contains("নিভা");
-            if (lower.contains("flashlight") || lower.contains("torch") || lower.contains("টর্চ") || lower.contains("ফ্ল্যাশ")) {
+            if (lower.contains("flashlight") || lower.contains("torch") || lower.contains("টর্চ") || lower.contains("ফ্ল্যাশ") || lower.contains("ফ্লাস") || lower.contains("টর্চ")) {
                 CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
                 String id = null;
                 for (String cid : cm.getCameraIdList()) { Boolean flash = cm.getCameraCharacteristics(cid).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE); if (flash != null && flash) { id = cid; break; } }
@@ -164,12 +166,12 @@ public class MainActivity extends Activity {
                 cm.setTorchMode(id, off ? false : true);
                 return off ? "Flashlight off." : "Flashlight on.";
             }
-            if (lower.contains("volume") || lower.contains("ভলিউম") || lower.contains("সাউন্ড")) {
+            if (lower.contains("volume") || lower.contains("ভলিউম") || lower.contains("ভলিয়ম") || lower.contains("সাউন্ড")) {
                 AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
                 int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
                 int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
                 int target = cur;
-                if (lower.contains("max") || lower.contains("full") || lower.contains("বাড়া") || lower.contains("up")) target = Math.min(max, cur + Math.max(1, max/4));
+                if (lower.contains("max") || lower.contains("full") || lower.contains("বাড়া") || lower.contains("আপ") || lower.contains("up")) target = Math.min(max, cur + Math.max(1, max/4));
                 else if (lower.contains("mute") || lower.contains("বন্ধ")) target = 0;
                 else if (lower.contains("down") || lower.contains("কমা")) target = Math.max(0, cur - Math.max(1, max/4));
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
