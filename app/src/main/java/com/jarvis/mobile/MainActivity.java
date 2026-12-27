@@ -157,7 +157,7 @@ public class MainActivity extends Activity {
     private String phoneControl(String lower, String prompt) {
         try {
             boolean on = lower.contains("on") || lower.contains("জ্বাল") || lower.contains("চালু") || lower.contains("খোল");
-            boolean off = lower.contains("off") || lower.contains("বন্ধ") || lower.contains("নিভা");
+            boolean off = lower.contains("off") || lower.contains("বন্ধ") || lower.contains("অফ") || lower.contains("নিভা");
             if (lower.contains("flashlight") || lower.contains("torch") || lower.contains("টর্চ") || lower.contains("ফ্ল্যাশ") || lower.contains("ফ্লাস") || lower.contains("টর্চ")) {
                 CameraManager cm = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
                 String id = null;
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
                 int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
                 int target = cur;
                 if (lower.contains("max") || lower.contains("full") || lower.contains("বাড়া") || lower.contains("আপ") || lower.contains("up")) target = Math.min(max, cur + Math.max(1, max/4));
-                else if (lower.contains("mute") || lower.contains("বন্ধ")) target = 0;
+                else if (lower.contains("mute") || lower.contains("বন্ধ") || lower.contains("অফ")) target = 0;
                 else if (lower.contains("down") || lower.contains("কমা")) target = Math.max(0, cur - Math.max(1, max/4));
                 am.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
                 return "Volume set to " + Math.round(target * 100f / max) + " percent.";
