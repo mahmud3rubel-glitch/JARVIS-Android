@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
                 public void onError(String id) { log("tts error " + id); runOnUiThread(() -> { setSpeaking(false); if (wakeEnabled && !listening) scheduleRestart(500, awaitingCommand ? false : true); }); }
             }); } });
         loadMemory();
-        addMessage("JARVIS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
+        addMessage("JONAS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
         if (apiKey.isEmpty()) showApiKeyDialog();
     }
 
@@ -166,8 +166,8 @@ public class MainActivity extends Activity {
         root.setBackground(bgGrad);
         setContentView(root);
         // Header like reference: centered name + subtitle
-        TextView brand = new TextView(this); brand.setText("JARVIS"); brand.setTextColor(NEON); brand.setTextSize(26); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setGravity(Gravity.CENTER); brand.setLetterSpacing(0.18f); root.addView(brand);
-        TextView sub = new TextView(this); sub.setText("PERSONAL AI CORE"); sub.setTextColor(0xff7dffab); sub.setLetterSpacing(0.42f); sub.setTextSize(9); sub.setGravity(Gravity.CENTER); sub.setLetterSpacing(0.3f); root.addView(sub);
+        TextView brand = new TextView(this); brand.setText("JONAS AI"); brand.setTextColor(NEON); brand.setTextSize(26); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setGravity(Gravity.CENTER); brand.setLetterSpacing(0.18f); root.addView(brand);
+        TextView sub = new TextView(this); sub.setText("YOUR PERSONAL AI COMPANION"); sub.setTextColor(0xff7dffab); sub.setLetterSpacing(0.42f); sub.setTextSize(9); sub.setGravity(Gravity.CENTER); sub.setLetterSpacing(0.3f); root.addView(sub);
         status = new TextView(this); status.setText("\u25cf  ONLINE  \u2022  GEMINI CONNECTION PENDING"); status.setTextColor(0xff9dffc0); status.setLetterSpacing(0.12f); status.setTextSize(10); status.setGravity(Gravity.CENTER); status.setPadding(0, dp(6), 0, dp(10)); root.addView(status);
 
         dashboard = new TextView(this); dashboard.setTextColor(0xffc8ffd9); dashboard.setTextSize(10); dashboard.setGravity(Gravity.CENTER); dashboard.setLetterSpacing(0.08f); dashboard.setPadding(dp(8), dp(7), dp(8), dp(7)); dashboard.setBackground(hud(PANEL, NEON)); root.addView(dashboard);
@@ -202,7 +202,7 @@ public class MainActivity extends Activity {
         LinearLayout rightCol = new LinearLayout(this); rightCol.setOrientation(LinearLayout.VERTICAL);
         hudRow.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1.05f));
         TextView core = new TextView(this); core.setText("AI CORE v2.0\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\u2714 Voice Recognition\n\u2714 Language Processing\n\u2714 Response Engine\n\u2714 Active"); core.setTextColor(0xffd9ffe4); core.setTextSize(9); core.setPadding(dp(8), dp(8), dp(6), dp(8)); core.setBackground(hud(PANEL, NEON)); rightCol.addView(core);
-        TextView aLogo = new TextView(this); aLogo.setText("A"); aLogo.setTextColor(NEON); aLogo.setTextSize(34); aLogo.setTypeface(null, Typeface.BOLD); aLogo.setGravity(Gravity.CENTER);
+        TextView aLogo = new TextView(this); aLogo.setText("J"); aLogo.setTextColor(NEON); aLogo.setTextSize(34); aLogo.setTypeface(null, Typeface.BOLD); aLogo.setGravity(Gravity.CENTER);
         GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.argb(160,4,24,12)); ring.setStroke(dp(3), NEON); aLogo.setBackground(ring);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(76), dp(76)); alp.gravity = Gravity.CENTER; alp.topMargin = dp(14); rightCol.addView(aLogo, alp);
         refreshSideStatus();
@@ -211,14 +211,14 @@ public class MainActivity extends Activity {
         LinearLayout pills = new LinearLayout(this); pills.setOrientation(LinearLayout.HORIZONTAL); root.addView(pills);
         Button game = button("\uD83C\uDFAE  Game Zone\nFun & Play", false); pills.addView(game, weight());
         game.setOnClickListener(v -> ask("\u098f\u0995\u099f\u09be \u09ae\u099c\u09be\u09b0 \u0997\u09c7\u09ae \u09b8\u09be\u099c\u09c7\u09b8\u09cd\u099f \u0995\u09b0\u09cb"));
-        Button chatPill = button("\uD83D\uDCAC  Chat with JARVIS\nLet's talk", false); pills.addView(chatPill, weight());
+        Button chatPill = button("\uD83D\uDCAC  Chat with JONAS\nLet's talk", false); pills.addView(chatPill, weight());
         chatPill.setOnClickListener(v -> input.requestFocus());
 
         ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); messages = new LinearLayout(this); messages.setOrientation(LinearLayout.VERTICAL); scroll.addView(messages);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1); sp.topMargin = dp(8); root.addView(scroll, sp);
 
         LinearLayout inputRow = new LinearLayout(this); inputRow.setOrientation(LinearLayout.HORIZONTAL); inputRow.setGravity(Gravity.CENTER_VERTICAL); root.addView(inputRow);
-        input = new EditText(this); input.setSingleLine(false); input.setMinLines(1); input.setMaxLines(3); input.setTextColor(Color.WHITE); input.setHintTextColor(0xff6fae82); input.setHint("Message JARVIS..."); input.setTextSize(15); input.setPadding(dp(14), dp(10), dp(14), dp(10)); input.setBackground(round(PANEL, 22, NEON_DIM)); input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input = new EditText(this); input.setSingleLine(false); input.setMinLines(1); input.setMaxLines(3); input.setTextColor(Color.WHITE); input.setHintTextColor(0xff6fae82); input.setHint("Message JONAS..."); input.setTextSize(15); input.setPadding(dp(14), dp(10), dp(14), dp(10)); input.setBackground(round(PANEL, 22, NEON_DIM)); input.setImeOptions(EditorInfo.IME_ACTION_SEND);
         inputRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         Button send = button("SEND", true); LinearLayout.LayoutParams sendP = new LinearLayout.LayoutParams(dp(74), dp(46)); sendP.setMargins(dp(6), 0, 0, 0); inputRow.addView(send, sendP); send.setOnClickListener(v -> sendTyped());
         input.setOnEditorActionListener((v, action, event) -> { if (action == EditorInfo.IME_ACTION_SEND) { sendTyped(); return true; } return false; });
@@ -236,7 +236,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams startP = new LinearLayout.LayoutParams(dp(66), dp(66)); startP.setMargins(dp(4), 0, dp(4), 0); nav.addView(micButton, startP);
         micButton.setOnClickListener(v -> startManualListening());
         Button cmdNav = navButton("\u2630\nCommands"); nav.addView(cmdNav, weight());
-        cmdNav.setOnClickListener(v -> { String list = "Commands:\n\u2022 \u099f\u09b0\u09cd\u099a \u099c\u09cd\u09ac\u09be\u09b2\u09be\u0993 / \u09ac\u09a8\u09cd\u09a7 \u0995\u09b0\u09cb\n\u2022 \u09ad\u09b2\u09bf\u0989\u09ae \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 brightness \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 \u09ab\u09c7\u09b8\u09ac\u09c1\u0995 \u0996\u09cb\u09b2\u09cb, \u0987\u0989\u099f\u09bf\u0989\u09ac \u0996\u09cb\u09b2\u09cb\n\u2022 \u09ac\u09cd\u09af\u09be\u099f\u09be\u09b0\u09bf, \u09b8\u09ae\u09af\u09bc, \u0986\u09ac\u09b9\u09be\u0993\u09af\u09bc\u09be\n\u2022 alarm 7:30, timer 5\n\u2022 \u09ae\u09a8\u09c7 \u09b0\u09be\u0996\u09cb... / \u0995\u09bf \u09ae\u09a8\u09c7 \u0986\u099b\u09c7?"; addMessage("JARVIS", list); });
+        cmdNav.setOnClickListener(v -> { String list = "Commands:\n\u2022 \u099f\u09b0\u09cd\u099a \u099c\u09cd\u09ac\u09be\u09b2\u09be\u0993 / \u09ac\u09a8\u09cd\u09a7 \u0995\u09b0\u09cb\n\u2022 \u09ad\u09b2\u09bf\u0989\u09ae \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 brightness \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 \u09ab\u09c7\u09b8\u09ac\u09c1\u0995 \u0996\u09cb\u09b2\u09cb, \u0987\u0989\u099f\u09bf\u0989\u09ac \u0996\u09cb\u09b2\u09cb\n\u2022 \u09ac\u09cd\u09af\u09be\u099f\u09be\u09b0\u09bf, \u09b8\u09ae\u09af\u09bc, \u0986\u09ac\u09b9\u09be\u0993\u09af\u09bc\u09be\n\u2022 alarm 7:30, timer 5\n\u2022 \u09ae\u09a8\u09c7 \u09b0\u09be\u0996\u09cb... / \u0995\u09bf \u09ae\u09a8\u09c7 \u0986\u099b\u09c7?"; addMessage("JONAS", list); });
         Button profNav = navButton("\uD83D\uDC64\nProfile"); nav.addView(profNav, weight());
         profNav.setOnClickListener(v -> showMemoryDialog());
     }
@@ -253,7 +253,7 @@ public class MainActivity extends Activity {
     private Drawable hud(int fill, int stroke) { return new HudDrawable(fill, stroke); }
     private void refreshSideStatus() {
         if (sideStatus == null) return;
-        sideStatus.setText("JARVIS STATUS\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
+        sideStatus.setText("JONAS STATUS\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
             + (listening ? "\u25cf " : "\uD83C\uDFA7 ") + "Listening...\n"
             + (thinking ? "\u25cf " : "\uD83E\uDDE0 ") + "Thinking...\n"
             + (speaking ? "\u25cf " : "\u301c ") + "Speaking...");
@@ -308,7 +308,7 @@ public class MainActivity extends Activity {
     }
 
     private void addMessage(String who, String text) {
-        TextView label = new TextView(this); label.setText(who.equals("YOU") ? "YOU" : "JARVIS"); label.setTextColor(who.equals("YOU") ? 0xff7dffab : CYAN); label.setLetterSpacing(0.18f); label.setTextSize(9); label.setTypeface(null, Typeface.BOLD); label.setPadding(0, dp(8), 0, dp(3)); messages.addView(label);
+        TextView label = new TextView(this); label.setText(who.equals("YOU") ? "YOU" : "JONAS"); label.setTextColor(who.equals("YOU") ? 0xff7dffab : CYAN); label.setLetterSpacing(0.18f); label.setTextSize(9); label.setTypeface(null, Typeface.BOLD); label.setPadding(0, dp(8), 0, dp(3)); messages.addView(label);
         TextView body = new TextView(this); body.setText(text); body.setTextColor(0xffeaffef); body.setTextSize(14); body.setPadding(dp(12), dp(10), dp(12), dp(10)); body.setBackground(hud(PANEL, NEON)); messages.addView(body);
     }
 
@@ -319,28 +319,28 @@ public class MainActivity extends Activity {
         if (lower.equals("clear memory history") || lower.equals("clear chat history") || lower.equals("চ্যাট হিস্ট্রি মুছে দাও")) {
             boolean cleared = prefs.edit().remove("memory_history").commit();
             String reply = cleared ? "Chat history cleared. Saved facts are still محفوظ." : "Chat history could not be cleared. Please try again.";
-            addMessage("JARVIS", reply); speak(reply); return;
+            addMessage("JONAS", reply); speak(reply); return;
         }
         if (lower.equals("clear memory") || lower.equals("memory clear") || lower.equals("clear all memory") || lower.contains("সব স্মৃতি মুছে") || lower.contains("স্মৃতি মুছে")) {
             boolean cleared = prefs.edit().remove("memory_history").remove("memory_facts").commit();
             String reply = cleared ? "All saved memory and chat history cleared." : "Memory could not be cleared. Please try again.";
-            addMessage("JARVIS", reply); speak(reply); return;
+            addMessage("JONAS", reply); speak(reply); return;
         }
         if (lower.startsWith("remember ") || lower.startsWith("মনে রাখো ") || lower.startsWith("মনে রেখো ")) {
             String fact = prompt.substring(prompt.indexOf(' ') + 1).trim();
-            if (saveMemoryFact(fact)) { String reply = "ঠিক আছে, মনে রাখলাম: " + fact; addMessage("JARVIS", reply); speak(reply); }
-            else { addMessage("JARVIS", "কী মনে রাখতে হবে সেটা লিখে বলো।"); }
+            if (saveMemoryFact(fact)) { String reply = "ঠিক আছে, মনে রাখলাম: " + fact; addMessage("JONAS", reply); speak(reply); }
+            else { addMessage("JONAS", "কী মনে রাখতে হবে সেটা লিখে বলো।"); }
             return;
         }
         if (lower.startsWith("forget ") || lower.startsWith("ভুলে যাও ")) {
             String fact = prompt.substring(prompt.indexOf(' ') + 1).trim();
             boolean removed = forgetMemoryFact(fact);
             String reply = removed ? "ঠিক আছে, তথ্যটি মুছে দিয়েছি।" : "এই তথ্যটি saved memory-তে পাইনি।";
-            addMessage("JARVIS", reply); speak(reply); return;
+            addMessage("JONAS", reply); speak(reply); return;
         }
         if (lower.equals("show memory") || lower.equals("দেখাও কী মনে আছে") || lower.contains("কি মনে আছে") || lower.contains("কী মনে আছে") || lower.contains("what do you remember") || lower.contains("আমার সম্পর্কে কি জানো") || lower.contains("আমার সম্পর্কে কী জানো")) {
             String facts = factsText(); String reply = facts.isEmpty() ? "এখনো তোমার সম্পর্কে আলাদা করে কিছু মনে রাখিনি। বলো, মনে রাখবো।" : "আমার মনে আছে:\\n" + facts;
-            saveTurn("user", prompt); saveTurn("model", reply); addMessage("JARVIS", reply); speak(reply); return;
+            saveTurn("user", prompt); saveTurn("model", reply); addMessage("JONAS", reply); speak(reply); return;
         }
         rememberFact(prompt, lower);
         if (lower.contains("weather") || lower.contains("আবহাওয়া") || lower.contains("তাপমাত্রা")) {
@@ -355,12 +355,12 @@ public class MainActivity extends Activity {
                     w = "রিয়াদের আবহাওয়া: " + r.readLine(); r.close();
                 } catch (Exception e) { w = "আবহাওয়া আনতে পারলাম না, ইন্টারনেট চেক করো।"; }
                 final String result = w;
-                runOnUiThread(() -> { setThinking(false); if (!result.startsWith("I couldn")) saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); });
+                runOnUiThread(() -> { setThinking(false); if (!result.startsWith("I couldn")) saveTurn("model", result); addMessage("JONAS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); });
             });
             return;
         }
         String control = phoneControl(lower, prompt);
-        if (control != null) { saveTurn("user", prompt); saveTurn("model", control); addMessage("JARVIS", control); speak(control); return; }
+        if (control != null) { saveTurn("user", prompt); saveTurn("model", control); addMessage("JONAS", control); speak(control); return; }
         saveTurn("user", prompt); setThinking(true); status.setText(needsSearch(prompt) ? "◌  THINKING  •  LIVE SEARCH" : "◌  THINKING  •  CONTACTING GEMINI");
         if (apiKey.isEmpty()) { setThinking(false); status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
         worker.execute(() -> {
@@ -368,7 +368,7 @@ public class MainActivity extends Activity {
             try { answer = callGemini(prompt); }
             catch (Exception e1) { if (needsSearch(prompt)) { try { answer = callGeminiNoSearch(prompt); } catch (Exception e2) { answer = "I couldn't reach Gemini: " + safeMessage(e2.getMessage()); } } else answer = "I couldn't reach Gemini: " + safeMessage(e1.getMessage()); }
             final String result = answer;
-            runOnUiThread(() -> { setThinking(false); saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result);  });
+            runOnUiThread(() -> { setThinking(false); saveTurn("model", result); addMessage("JONAS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result);  });
         });
     }
 
@@ -387,7 +387,7 @@ public class MainActivity extends Activity {
 
             JSONArray contents = loadHistoryArray();
             String facts = factsText();
-            JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with long-term memory. Known facts about the user: " + (facts.isEmpty() ? "(none yet)" : facts.replace("\n", "; ")) + ". Use these naturally, never invent facts, and update your understanding when the user corrects something. Remember name, preferences, family, work and plans from the conversation. Be concise, friendly, and clear. Greet with আসসালামু আলাইকুম or হ্যালো, never নমস্কার. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. When live search results are used, mention the date or source briefly. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
+            JSONObject sysPart = new JSONObject().put("text", "You are JONAS, a helpful Android voice assistant with long-term memory. Known facts about the user: " + (facts.isEmpty() ? "(none yet)" : facts.replace("\n", "; ")) + ". Use these naturally, never invent facts, and update your understanding when the user corrects something. Remember name, preferences, family, work and plans from the conversation. Be concise, friendly, and clear. Greet with আসসালামু আলাইকুম or হ্যালো, never নমস্কার. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. When live search results are used, mention the date or source briefly. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
             JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
             if (allowSearch && needsSearch(prompt)) {
                 body.put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
@@ -518,7 +518,7 @@ public class MainActivity extends Activity {
                     android.content.Intent alarm = new android.content.Intent(android.provider.AlarmClock.ACTION_SET_ALARM);
                     alarm.putExtra(android.provider.AlarmClock.EXTRA_HOUR, hour);
                     alarm.putExtra(android.provider.AlarmClock.EXTRA_MINUTES, minute);
-                    alarm.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JARVIS alarm");
+                    alarm.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JONAS alarm");
                     alarm.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false);
                     startActivity(alarm);
                     return "Alarm set for " + hour + ":" + String.format("%02d", minute) + ".";
@@ -572,7 +572,7 @@ public class MainActivity extends Activity {
                     int mins = Integer.parseInt(mt.group(1));
                     Intent timer = new Intent(android.provider.AlarmClock.ACTION_SET_TIMER);
                     timer.putExtra(android.provider.AlarmClock.EXTRA_LENGTH, mins * 60);
-                    timer.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JARVIS timer");
+                    timer.putExtra(android.provider.AlarmClock.EXTRA_MESSAGE, "JONAS timer");
                     timer.putExtra(android.provider.AlarmClock.EXTRA_SKIP_UI, false);
                     startActivity(timer);
                     return "Timer set for " + mins + " minutes.";
@@ -644,7 +644,7 @@ public class MainActivity extends Activity {
     private void speak(String text) {
         setThinking(false); setSpeaking(true); status.setText("◉  SPEAKING");
         if (!ttsReady || tts == null) { setSpeaking(false); if (wakeEnabled && !listening) scheduleRestart(600, awaitingCommand ? false : true); return; }
-        int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply_" + System.currentTimeMillis());
+        int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jonas_reply_" + System.currentTimeMillis());
         if (r == TextToSpeech.ERROR) { setSpeaking(false); if (wakeEnabled && !listening) scheduleRestart(600, awaitingCommand ? false : true); return; }
         long watchdogMs = Math.min(60000, 4000 + text.length() * 180L);
         micButton.postDelayed(() -> { if (speaking && (tts == null || !tts.isSpeaking())) { log("tts watchdog cleared stuck speaking"); setSpeaking(false); status.setText("●  ONLINE  •  GEMINI READY"); if (wakeEnabled && !listening) scheduleRestart(400, awaitingCommand ? false : true); } }, watchdogMs);
@@ -706,7 +706,7 @@ public class MainActivity extends Activity {
 
     private void showMemoryDialog() {
         String[] actions = {"VIEW SAVED FACTS", "CLEAR SAVED FACTS", "CLEAR CHAT HISTORY", "API KEY / SETTINGS"};
-        new AlertDialog.Builder(this).setTitle("JARVIS MEMORY")
+        new AlertDialog.Builder(this).setTitle("JONAS MEMORY")
             .setItems(actions, (dialog, which) -> {
                 if (which == 0) {
                     String facts = factsText();
@@ -873,7 +873,7 @@ public class MainActivity extends Activity {
     private void startManualListening() { manualListening = true; ensureAudio(() -> startListening(false)); }
     private void toggleWake() {
         wakeEnabled = !wakeEnabled; wakeButton.setText(wakeEnabled ? "\uD83C\uDFA4 Wake ON" : "\uD83C\uDFA4 Wake OFF");
-        if (wakeEnabled) { wakeStatus.setText("Listening for “Hey JARVIS” while app is open."); ensureAudio(() -> startListening(true)); }
+        if (wakeEnabled) { wakeStatus.setText("Listening for “Hey Jonas” while app is open."); ensureAudio(() -> startListening(true)); }
         else { wakeStatus.setText("Wake phrase is off."); awaitingCommand = false; manualListening = false; stopListening(); }
     }
     private void startListening(boolean wakeMode) {
@@ -885,7 +885,7 @@ public class MainActivity extends Activity {
         log("start gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { if (gen != listenGeneration) return; listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
+            public void onReadyForSpeech(Bundle p) { if (gen != listenGeneration) return; listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JONAS" : "◉  LISTENING"); }
             public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { if (gen != listenGeneration) return; listening = false; if (faceView != null) faceView.invalidate(); }
             public void onError(int e) {
                 if (gen != listenGeneration) { log("error stale gen=" + gen + " code=" + e); return; }
@@ -906,7 +906,7 @@ public class MainActivity extends Activity {
                 if (wakeMode && !awaitingCommand) {
                     ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
-                        status.setText("◉  শুনছি: " + t); if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার") || l.contains("হে জার্ভিস") || l.contains("হেই জার্ভিস")) {
+                        status.setText("◉  শুনছি: " + t); if ((l.contains("jonas") || l.contains("jarvis")) || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার") || l.contains("হে জার্ভিস") || l.contains("হেই জার্ভিস")) {
                             long now = System.currentTimeMillis();
                             if (now - lastWakeAt < 2500) { log("partial wake debounced"); return; }
                             lastWakeAt = now; log("partial wake heard: " + t);
@@ -926,9 +926,9 @@ public class MainActivity extends Activity {
         log("results wakeMode=" + wakeMode); listening = false; micButton.setText("\uD83C\uDFA4"); ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (a != null && !a.isEmpty()) {
             String spoken = a.get(0).trim();
-            if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if (al.contains("jarvis") || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
+            if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if ((al.contains("jonas") || al.contains("jarvis")) || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
             if (wakeMode && !awaitingCommand) {
-                String[] wakes = {"hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
+                String[] wakes = {"hey jonas", "jonas", "হে জোনাস", "জোনাস", "হেই জোনাস", "hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
                 int at = -1; String wakeWord = "";
                 for (String w : wakes) { int i = lower.indexOf(w); if (i >= 0) { at = i; wakeWord = w; break; } }
                 if (at >= 0) {
