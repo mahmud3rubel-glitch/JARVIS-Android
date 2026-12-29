@@ -316,12 +316,14 @@ public class MainActivity extends Activity {
         addMessage("YOU", prompt);
         String lower = prompt.toLowerCase(Locale.ROOT).trim();
         if (lower.equals("clear memory history") || lower.equals("clear chat history") || lower.equals("চ্যাট হিস্ট্রি মুছে দাও")) {
-            prefs.edit().remove("memory_history").apply();
-            addMessage("JARVIS", "Chat history cleared. Saved facts are still محفوظ."); speak("Chat history cleared."); return;
+            boolean cleared = prefs.edit().remove("memory_history").commit();
+            String reply = cleared ? "Chat history cleared. Saved facts are still محفوظ." : "Chat history could not be cleared. Please try again.";
+            addMessage("JARVIS", reply); speak(reply); return;
         }
         if (lower.equals("clear memory") || lower.equals("memory clear") || lower.equals("clear all memory") || lower.contains("সব স্মৃতি মুছে") || lower.contains("স্মৃতি মুছে")) {
-            prefs.edit().remove("memory_history").remove("memory_facts").apply();
-            addMessage("JARVIS", "All memory cleared."); speak("All memory cleared."); return;
+            boolean cleared = prefs.edit().remove("memory_history").remove("memory_facts").commit();
+            String reply = cleared ? "All saved memory and chat history cleared." : "Memory could not be cleared. Please try again.";
+            addMessage("JARVIS", reply); speak(reply); return;
         }
         if (lower.startsWith("remember ") || lower.startsWith("মনে রাখো ") || lower.startsWith("মনে রেখো ")) {
             String fact = prompt.substring(prompt.indexOf(' ') + 1).trim();
