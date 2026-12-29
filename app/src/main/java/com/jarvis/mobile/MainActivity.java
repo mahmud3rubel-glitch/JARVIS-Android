@@ -695,31 +695,65 @@ public class MainActivity extends Activity {
                 final String query = q;
                 worker.execute(() -> {
                     String videoId = null;
-                    try {
-                        URL u = new URL("https://www.youtube.com/results?search_query=" + URLEncoder.encode(query + " song", "UTF-8"));
-                        HttpURLConnection c = (HttpURLConnection) u.openConnection();
-                        c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
-                        c.setRequestProperty("Accept-Language", "en-US,en;q=0.9,bn;q=0.8");
-                        StringBuilder html = new StringBuilder();
-                        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
-                            char[] buf = new char[8192]; int n;
-                            while ((n = r.read(buf)) > 0 && html.length() < 900000) html.append(buf, 0, n);
-                        }
-                        c.disconnect();
-                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"videoId\":\"([A-Za-z0-9_-]{11})\"").matcher(html);
-                        if (m.find()) videoId = m.group(1);
-                    } catch (Exception ignored) { }
+                    // Desktop UA is essential: a mobile UA redirects to m.youtube.com,
+                    // whose page contains no "videoId" JSON, so lookup always failed
+                    // and only the search page opened. First videoId also appears
+                    // after ~900KB, so stream until found instead of capping early.
+                    for (int attempt = 0; attempt < 2 && videoId == null; attempt++) {
+                        try {
+                            String sq = attempt == 0 ? query + " song" : query;
+                            URL u = new URL("https://www.youtube.com/results?search_query=" + URLEncoder.encode(sq, "UTF-8") + "&hl=en");
+                            HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                            c.setConnectTimeout(10000); c.setReadTimeout(10000);
+                            c.setInstanceFollowRedirects(true);
+                            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+                            c.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+                            c.setRequestProperty("Cookie", "CONSENT=YES+1; SOCS=CAI");
+                            java.util.regex.Pattern pat = java.util.regex.Pattern.compile("\"videoId\":\"([A-Za-z0-9_-]{11})\"");
+                            StringBuilder html = new StringBuilder();
+                            try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                                char[] buf = new char[16384]; int n;
+                                while ((n = r.read(buf)) > 0) {
+                                    html.append(buf, 0, n);
+                                    java.util.regex.Matcher m = pat.matcher(html);
+                                    if (m.find()) { videoId = m.group(1); break; }
+                                    if (html.length() > 3000000) break;
+                                    // keep only tail so matcher stays fast
+                                    if (html.length() > 200000) html.delete(0, html.length() - 100000);
+                                }
+                            }
+                            c.disconnect();
+                        } catch (Exception ignored) { }
+                    }
                     final String vid = videoId;
                     runOnUiThread(() -> {
                         try {
-                            String url;
-                            if (vid != null) url = "https://www.youtube.com/watch?v=" + vid + "&autoplay=1";
-                            else url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(query + " song", "UTF-8");
-                            Intent yt = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
-                            yt.setPackage("com.google.android.youtube");
-                            try { startActivity(yt); }
-                            catch (Exception e) { yt.setPackage(null); startActivity(yt); }
+                            if (vid != null) {
+                                // vnd.youtube: deep link autoplays in the YouTube app
+                                Intent yt = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("vnd.youtube:" + vid));
+                                yt.setPackage("com.google.android.youtube");
+                                yt.putExtra("force_fullscreen", false);
+                                try { startActivity(yt); return; }
+                                catch (Exception e1) {
+                                    Intent web = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/watch?v=" + vid + "&autoplay=1"));
+                                    web.setPackage("com.google.android.youtube");
+                                    try { startActivity(web); return; }
+                                    catch (Exception e2) { web.setPackage(null); startActivity(web); return; }
+                                }
+                            }
+                            // Fallback that still plays: media play-from-search intent
+                            try {
+                                Intent play = new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH);
+                                play.setPackage("com.google.android.youtube");
+                                play.putExtra(android.provider.MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/audio");
+                                play.putExtra(android.app.SearchManager.QUERY, query + " song");
+                                startActivity(play);
+                            } catch (Exception e3) {
+                                Intent search = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(query + " song", "UTF-8")));
+                                search.setPackage("com.google.android.youtube");
+                                try { startActivity(search); }
+                                catch (Exception e4) { search.setPackage(null); startActivity(search); }
+                            }
                         } catch (Exception ignored) { }
                     });
                 });
