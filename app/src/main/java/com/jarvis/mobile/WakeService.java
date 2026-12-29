@@ -32,6 +32,7 @@ public class WakeService extends Service {
     private boolean running = false, listening = false, fired = false;
     private int generation = 0;
     private long lastWakeAt = 0;
+    private String pendingRest = null;
 
     private void log(String m) { Log.d("JONAS_BG_WAKE", System.currentTimeMillis() + " " + m); }
 
@@ -53,7 +54,7 @@ public class WakeService extends Service {
                 wakeLock.setReferenceCounted(false);
                 wakeLock.acquire(4 * 60 * 60 * 1000L);
             } catch (Exception ignored) {}
-            handler.postDelayed(() -> startListening(), 400);
+            handler.postDelayed(() -> startListening(), 900); // let MainActivity recognizer release mic
         }
         return START_STICKY;
     }
@@ -180,13 +181,27 @@ public class WakeService extends Service {
                 if (gen != generation) return;
                 listening = false;
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (a != null) for (String t : a) if (isWake(t)) { fireWake(restAfterWake(t)); return; }
+                if (a != null) for (String t : a) if (isWake(t)) { pendingRest = null; fireWake(restAfterWake(t)); return; }
                 scheduleRestart(400);
             }
             public void onPartialResults(Bundle b) {
                 if (gen != generation) return;
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                if (a != null) for (String t : a) if (isWake(t)) { log("partial wake: " + t); fireWake(restAfterWake(t)); return; }
+                if (a != null) for (String t : a) if (isWake(t)) {
+                    String rest = restAfterWake(t);
+                    if (pendingRest == null) {
+                        pendingRest = rest;
+                        log("partial wake: " + t + " (grace for same-breath command)");
+                        handler.postDelayed(() -> {
+                            if (pendingRest == null || fired) return;
+                            String r = pendingRest; pendingRest = null;
+                            fireWake(r);
+                        }, 1100);
+                    } else if (rest.trim().length() > pendingRest.trim().length()) {
+                        pendingRest = rest;
+                    }
+                    return;
+                }
             }
             public void onEvent(int t, Bundle p) {}
         });
@@ -195,9 +210,9 @@ public class WakeService extends Service {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1800);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1200);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2000);
         try { recognizer.startListening(i); }
         catch (Exception e) { log("start failed " + e); listening = false; scheduleRestart(1500); }
     }
