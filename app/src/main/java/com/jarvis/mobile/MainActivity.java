@@ -125,6 +125,7 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false, wakeEnabled = false, awaitingCommand = false, manualListening = false;
     private boolean listening = false;
+    private boolean activityResumed = false;
     private boolean speaking = false;
     private boolean thinking = false;
     private JarvisFaceView faceView;
@@ -136,7 +137,7 @@ public class MainActivity extends Activity {
         final int gen = listenGeneration;
         micButton.postDelayed(() -> {
             if (gen != listenGeneration) { log("restart skipped stale gen=" + gen); return; }
-            if (wakeEnabled && !listening && !isFinishing()) { log("restart wakeMode=" + wakeMode); startListening(wakeMode); }
+            if (activityResumed && wakeEnabled && !listening && !isFinishing()) { log("restart wakeMode=" + wakeMode); startListening(wakeMode); }
         }, delayMs);
     }
     private String apiKey = "";
@@ -367,7 +368,7 @@ public class MainActivity extends Activity {
             try { answer = callGemini(prompt); }
             catch (Exception e1) { if (needsSearch(prompt)) { try { answer = callGeminiNoSearch(prompt); } catch (Exception e2) { answer = "I couldn't reach Gemini: " + safeMessage(e2.getMessage()); } } else answer = "I couldn't reach Gemini: " + safeMessage(e1.getMessage()); }
             final String result = answer;
-            runOnUiThread(() -> { setThinking(false); saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
+            runOnUiThread(() -> { setThinking(false); saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result);  });
         });
     }
 
@@ -905,7 +906,7 @@ public class MainActivity extends Activity {
                 if (wakeMode && !awaitingCommand) {
                     ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
-                        status.setText("◉  শুনছি: " + t); if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("হায়দার") || l.contains("জারভিস") || l.contains("জার্ভিস") || l.contains("হেই")) {
+                        status.setText("◉  শুনছি: " + t); if (l.contains("jarvis") || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার") || l.contains("হে জার্ভিস") || l.contains("হেই জার্ভিস")) {
                             long now = System.currentTimeMillis();
                             if (now - lastWakeAt < 2500) { log("partial wake debounced"); return; }
                             lastWakeAt = now; log("partial wake heard: " + t);
@@ -940,7 +941,7 @@ public class MainActivity extends Activity {
     }
     private void stopListening() { listenGeneration++; log("stop gen=" + listenGeneration); if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; micButton.setText("\uD83C\uDFA4"); }
 
-    @Override protected void onPause() { super.onPause(); stopListening(); }
-    @Override protected void onResume() { super.onResume(); if (wakeEnabled && audioGranted()) startListening(true); }
-    @Override protected void onDestroy() { stopListening(); if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onPause() { activityResumed = false; stopListening(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); activityResumed = true; if (wakeEnabled && audioGranted()) startListening(awaitingCommand ? false : true); }
+    @Override protected void onDestroy() { activityResumed = false; stopListening(); if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
 }
