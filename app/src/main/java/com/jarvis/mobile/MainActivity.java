@@ -26,6 +26,8 @@ import android.graphics.drawable.Drawable;
 import android.util.Base64;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
+import android.speech.RecognitionSupport;
+import android.speech.RecognitionSupportCallback;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
@@ -1372,8 +1374,8 @@ public class MainActivity extends Activity {
                 Intent q = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 q.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
                 probe.checkRecognitionSupport(q, getMainExecutor(),
-                    new SpeechRecognizer.RecognitionSupportCallback() {
-                        public void onSupportResult(SpeechRecognizer.RecognitionSupport support) {
+                    new RecognitionSupportCallback() {
+                        public void onSupportResult(RecognitionSupport support) {
                             onDeviceBnSupported = support.getSupportedOnDeviceLanguages().contains("bn-BD")
                                 || support.getInstalledOnDeviceLanguages().contains("bn-BD");
                             debug("onDevice bn-BD supported=" + onDeviceBnSupported);
