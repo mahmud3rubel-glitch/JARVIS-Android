@@ -237,7 +237,7 @@ public class MainActivity extends Activity {
         Button cmdNav = navButton("\u2630\nCommands"); nav.addView(cmdNav, weight());
         cmdNav.setOnClickListener(v -> { String list = "Commands:\n\u2022 \u099f\u09b0\u09cd\u099a \u099c\u09cd\u09ac\u09be\u09b2\u09be\u0993 / \u09ac\u09a8\u09cd\u09a7 \u0995\u09b0\u09cb\n\u2022 \u09ad\u09b2\u09bf\u0989\u09ae \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 brightness \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 \u09ab\u09c7\u09b8\u09ac\u09c1\u0995 \u0996\u09cb\u09b2\u09cb, \u0987\u0989\u099f\u09bf\u0989\u09ac \u0996\u09cb\u09b2\u09cb\n\u2022 \u09ac\u09cd\u09af\u09be\u099f\u09be\u09b0\u09bf, \u09b8\u09ae\u09af\u09bc, \u0986\u09ac\u09b9\u09be\u0993\u09af\u09bc\u09be\n\u2022 alarm 7:30, timer 5\n\u2022 \u09ae\u09a8\u09c7 \u09b0\u09be\u0996\u09cb... / \u0995\u09bf \u09ae\u09a8\u09c7 \u0986\u099b\u09c7?"; addMessage("JARVIS", list); });
         Button profNav = navButton("\uD83D\uDC64\nProfile"); nav.addView(profNav, weight());
-        profNav.setOnClickListener(v -> showApiKeyDialog());
+        profNav.setOnClickListener(v -> showMemoryDialog());
     }
 
     private LinearLayout.LayoutParams chipParams() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(58), 1); p.setMargins(dp(3), 0, dp(3), 0); return p; }
@@ -315,9 +315,28 @@ public class MainActivity extends Activity {
     private void ask(String prompt) {
         addMessage("YOU", prompt);
         String lower = prompt.toLowerCase(Locale.ROOT).trim();
-        if (lower.equals("clear memory") || lower.equals("memory clear") || lower.contains("স্মৃতি মুছে")) { prefs.edit().remove("memory_history").remove("memory_facts").apply(); addMessage("JARVIS", "Memory cleared."); speak("Memory cleared."); return; }
-        if (lower.contains("কি মনে আছে") || lower.contains("কী মনে আছে") || lower.contains("what do you remember") || lower.contains("আমার সম্পর্কে কি জানো") || lower.contains("আমার সম্পর্কে কী জানো")) {
-            String facts = factsText(); String reply = facts.isEmpty() ? "এখনো তোমার সম্পর্কে আলাদা করে কিছু মনে রাখিনি। বলো, মনে রাখবো।" : "আমার মনে আছে:\n" + facts;
+        if (lower.equals("clear memory history") || lower.equals("clear chat history") || lower.equals("চ্যাট হিস্ট্রি মুছে দাও")) {
+            prefs.edit().remove("memory_history").apply();
+            addMessage("JARVIS", "Chat history cleared. Saved facts are still محفوظ."); speak("Chat history cleared."); return;
+        }
+        if (lower.equals("clear memory") || lower.equals("memory clear") || lower.equals("clear all memory") || lower.contains("সব স্মৃতি মুছে") || lower.contains("স্মৃতি মুছে")) {
+            prefs.edit().remove("memory_history").remove("memory_facts").apply();
+            addMessage("JARVIS", "All memory cleared."); speak("All memory cleared."); return;
+        }
+        if (lower.startsWith("remember ") || lower.startsWith("মনে রাখো ") || lower.startsWith("মনে রেখো ")) {
+            String fact = prompt.substring(prompt.indexOf(' ') + 1).trim();
+            if (saveMemoryFact(fact)) { String reply = "ঠিক আছে, মনে রাখলাম: " + fact; addMessage("JARVIS", reply); speak(reply); }
+            else { addMessage("JARVIS", "কী মনে রাখতে হবে সেটা লিখে বলো।"); }
+            return;
+        }
+        if (lower.startsWith("forget ") || lower.startsWith("ভুলে যাও ")) {
+            String fact = prompt.substring(prompt.indexOf(' ') + 1).trim();
+            boolean removed = forgetMemoryFact(fact);
+            String reply = removed ? "ঠিক আছে, তথ্যটি মুছে দিয়েছি।" : "এই তথ্যটি saved memory-তে পাইনি।";
+            addMessage("JARVIS", reply); speak(reply); return;
+        }
+        if (lower.equals("show memory") || lower.equals("দেখাও কী মনে আছে") || lower.contains("কি মনে আছে") || lower.contains("কী মনে আছে") || lower.contains("what do you remember") || lower.contains("আমার সম্পর্কে কি জানো") || lower.contains("আমার সম্পর্কে কী জানো")) {
+            String facts = factsText(); String reply = facts.isEmpty() ? "এখনো তোমার সম্পর্কে আলাদা করে কিছু মনে রাখিনি। বলো, মনে রাখবো।" : "আমার মনে আছে:\\n" + facts;
             saveTurn("user", prompt); saveTurn("model", reply); addMessage("JARVIS", reply); speak(reply); return;
         }
         rememberFact(prompt, lower);
@@ -606,6 +625,58 @@ public class MainActivity extends Activity {
             a.put(fact); while (a.length() > 40) a.remove(0);
             prefs.edit().putString("memory_facts", a.toString()).apply();
         } catch (Exception ignored) {}
+    }
+
+    private boolean saveMemoryFact(String fact) {
+        if (fact == null || fact.trim().isEmpty()) return false;
+        fact = fact.trim(); if (fact.length() > 160) fact = fact.substring(0, 160);
+        try {
+            JSONArray a = new JSONArray(prefs.getString("memory_facts", "[]"));
+            for (int i = 0; i < a.length(); i++) if (a.optString(i).equalsIgnoreCase(fact)) return true;
+            a.put(fact); while (a.length() > 40) a.remove(0);
+            prefs.edit().putString("memory_facts", a.toString()).apply(); return true;
+        } catch (Exception e) { return false; }
+    }
+
+    private boolean forgetMemoryFact(String fact) {
+        if (fact == null || fact.trim().isEmpty()) return false;
+        String target = fact.trim().replaceFirst("(?i)^(that|this)\\\\s+", "");
+        try {
+            JSONArray a = new JSONArray(prefs.getString("memory_facts", "[]"));
+            JSONArray out = new JSONArray(); boolean removed = false;
+            for (int i = 0; i < a.length(); i++) {
+                String saved = a.optString(i);
+                if (saved.equalsIgnoreCase(target) || saved.toLowerCase(Locale.ROOT).contains(target.toLowerCase(Locale.ROOT))) removed = true;
+                else out.put(saved);
+            }
+            if (removed) prefs.edit().putString("memory_facts", out.toString()).apply();
+            return removed;
+        } catch (Exception e) { return false; }
+    }
+
+    private void showMemoryDialog() {
+        String[] actions = {"VIEW SAVED FACTS", "CLEAR SAVED FACTS", "CLEAR CHAT HISTORY", "API KEY / SETTINGS"};
+        new AlertDialog.Builder(this).setTitle("JARVIS MEMORY")
+            .setItems(actions, (dialog, which) -> {
+                if (which == 0) {
+                    String facts = factsText();
+                    new AlertDialog.Builder(this).setTitle("Saved Memory")
+                        .setMessage(facts.isEmpty() ? "No saved facts yet. Say: Remember that ..." : facts)
+                        .setPositiveButton("OK", null).show();
+                } else if (which == 1) {
+                    new AlertDialog.Builder(this).setTitle("Clear saved facts?")
+                        .setMessage("This removes saved facts only. Chat history stays.")
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("CLEAR", (d, w) -> { prefs.edit().remove("memory_facts").apply(); Toast.makeText(this, "Saved facts cleared", Toast.LENGTH_SHORT).show(); })
+                        .show();
+                } else if (which == 2) {
+                    new AlertDialog.Builder(this).setTitle("Clear chat history?")
+                        .setMessage("This removes conversation history only. Saved facts stay.")
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("CLEAR", (d, w) -> { prefs.edit().remove("memory_history").apply(); messages.removeAllViews(); Toast.makeText(this, "Chat history cleared", Toast.LENGTH_SHORT).show(); })
+                        .show();
+                } else if (which == 3) showApiKeyDialog();
+            }).setNegativeButton("CLOSE", null).show();
     }
     private class JarvisFaceView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
