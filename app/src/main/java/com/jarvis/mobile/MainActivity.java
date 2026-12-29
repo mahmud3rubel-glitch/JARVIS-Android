@@ -161,89 +161,322 @@ public class MainActivity extends Activity {
     }
 
     private void buildUi() {
-        root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(10), dp(10), dp(10), dp(8));
-        GradientDrawable bgGrad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.rgb(2, 4, 3), Color.rgb(8, 18, 11), Color.rgb(0, 0, 0)});
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(12), dp(10), dp(12), dp(8));
+        GradientDrawable bgGrad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff020704, 0xff07170d, 0xff010302});
         root.setBackground(bgGrad);
         setContentView(root);
-        // Compact command-deck header: brand left, live state right.
-        LinearLayout header = new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL); root.addView(header, new LinearLayout.LayoutParams(-1, dp(42)));
-        LinearLayout brandStack = new LinearLayout(this); brandStack.setOrientation(LinearLayout.VERTICAL); header.addView(brandStack, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView brand = new TextView(this); brand.setText("JONAS AI"); brand.setTextColor(NEON); brand.setTextSize(23); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setLetterSpacing(0.18f); brandStack.addView(brand);
-        TextView sub = new TextView(this); sub.setText("PERSONAL INTELLIGENCE SYSTEM"); sub.setTextColor(0xff7dffab); sub.setLetterSpacing(0.18f); sub.setTextSize(8); brandStack.addView(sub);
-        TextView liveTag = new TextView(this); liveTag.setText("●  SYSTEM ONLINE"); liveTag.setTextColor(NEON); liveTag.setTextSize(9); liveTag.setTypeface(null, Typeface.BOLD); liveTag.setPadding(dp(9), dp(8), dp(9), dp(8)); liveTag.setBackground(round(0xff06190d, 16, NEON_DIM)); header.addView(liveTag);
-        status = new TextView(this); status.setText("◉  GEMINI CONNECTION PENDING"); status.setTextColor(0xff9dffc0); status.setLetterSpacing(0.10f); status.setTextSize(9); status.setGravity(Gravity.CENTER); status.setPadding(0, dp(5), 0, dp(7)); root.addView(status);
 
-        dashboard = new TextView(this); dashboard.setTextColor(0xffc8ffd9); dashboard.setTextSize(10); dashboard.setGravity(Gravity.CENTER); dashboard.setLetterSpacing(0.08f); dashboard.setPadding(dp(8), dp(7), dp(8), dp(7)); dashboard.setBackground(hud(PANEL, NEON)); root.addView(dashboard);
+        // JONAS command deck: compact identity header and a live system indicator.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(header, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        TextView emblem = new TextView(this);
+        emblem.setText("AI");
+        emblem.setTextColor(NEON);
+        emblem.setTextSize(15);
+        emblem.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        emblem.setGravity(Gravity.CENTER);
+        GradientDrawable emblemBg = new GradientDrawable();
+        emblemBg.setShape(GradientDrawable.OVAL);
+        emblemBg.setColor(0xff06170c);
+        emblemBg.setStroke(dp(2), NEON);
+        emblem.setBackground(emblemBg);
+        header.addView(emblem, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        LinearLayout brandStack = new LinearLayout(this);
+        brandStack.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams brandParams = new LinearLayout.LayoutParams(0, -2, 1);
+        brandParams.leftMargin = dp(10);
+        header.addView(brandStack, brandParams);
+        TextView brand = new TextView(this);
+        brand.setText("JONAS AI");
+        brand.setTextColor(0xffd9ffe4);
+        brand.setTextSize(21);
+        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        brand.setLetterSpacing(0.16f);
+        brandStack.addView(brand);
+        TextView sub = new TextView(this);
+        sub.setText("PERSONAL INTELLIGENCE  /  V2");
+        sub.setTextColor(0xff68bd83);
+        sub.setTextSize(8);
+        sub.setLetterSpacing(0.12f);
+        brandStack.addView(sub);
+
+        TextView liveTag = new TextView(this);
+        liveTag.setText("● SYSTEM ONLINE");
+        liveTag.setTextColor(NEON);
+        liveTag.setTextSize(9);
+        liveTag.setTypeface(null, Typeface.BOLD);
+        liveTag.setPadding(dp(9), dp(8), dp(9), dp(8));
+        liveTag.setBackground(round(0xff06190d, 18, NEON_DIM));
+        header.addView(liveTag);
+
+        status = new TextView(this);
+        status.setText("◉  INITIALIZING JONAS CORE");
+        status.setTextColor(0xff9dffc0);
+        status.setTextSize(9);
+        status.setLetterSpacing(0.13f);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(5), 0, dp(7));
+        root.addView(status);
+
+        // Compact telemetry strip.
+        dashboard = new TextView(this);
+        dashboard.setTextColor(0xffd4ffe0);
+        dashboard.setTextSize(10);
+        dashboard.setGravity(Gravity.CENTER);
+        dashboard.setLetterSpacing(0.04f);
+        dashboard.setPadding(dp(9), dp(8), dp(9), dp(8));
+        dashboard.setBackground(hud(0xcc06170d, NEON_DIM));
+        root.addView(dashboard, new LinearLayout.LayoutParams(-1, -2));
         refreshDashboard();
-        root.postDelayed(new Runnable() { public void run() { if (isFinishing()) return; refreshDashboard(); if (micButton != null) { float pulse = listening ? 1.10f : 1.0f + (float)(Math.sin(System.currentTimeMillis() / 420.0) * 0.035f); micButton.setScaleX(pulse); micButton.setScaleY(pulse); } root.postDelayed(this, 1000); } }, 1000);
+        root.postDelayed(new Runnable() {
+            public void run() {
+                if (isFinishing()) return;
+                refreshDashboard();
+                if (micButton != null) {
+                    float pulse = listening ? 1.12f : 1.0f
+                            + (float)(Math.sin(System.currentTimeMillis() / 420.0) * 0.025f);
+                    micButton.setScaleX(pulse);
+                    micButton.setScaleY(pulse);
+                }
+                root.postDelayed(this, 1000);
+            }
+        }, 1000);
 
-        // Quick action chips: Notes / Tasks / Reminders / Wake
-        LinearLayout chips = new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL); root.addView(chips);
-        Button notesChip = chip("\uD83D\uDCDD\nNotes"); chips.addView(notesChip, chipParams());
-        notesChip.setOnClickListener(v -> ask("\u0986\u09ae\u09be\u09b0 \u09a8\u09cb\u099f"));
-        Button tasksChip = chip("\u2714\nTasks"); chips.addView(tasksChip, chipParams());
-        tasksChip.setOnClickListener(v -> { input.setText("note "); input.setSelection(input.getText().length()); input.requestFocus(); });
-        Button pcChip = chip("\uD83D\uDCBB\nPC"); chips.addView(pcChip, chipParams());
-        pcChip.setOnClickListener(v -> { try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); } catch (Exception ignored) {} });
-        Button remChip = chip("\uD83D\uDD14\nReminders"); chips.addView(remChip, chipParams());
-        remChip.setOnClickListener(v -> { input.setText("alarm "); input.setSelection(input.getText().length()); input.requestFocus(); });
-        LinearLayout wakeRow = new LinearLayout(this); wakeRow.setOrientation(LinearLayout.HORIZONTAL); wakeRow.setGravity(Gravity.END); root.addView(wakeRow);
-        wakeButton = chip("\uD83C\uDFA4 Wake OFF"); LinearLayout.LayoutParams wakeP = new LinearLayout.LayoutParams(dp(128), dp(38)); wakeP.topMargin = dp(8); wakeRow.addView(wakeButton, wakeP);
-        wakeButton.setOnClickListener(v -> toggleWake());
+        // Main holographic stage. The face is now the dominant visual element.
+        TextView stageTitle = new TextView(this);
+        stageTitle.setText("JONAS  /  VISUAL CORE");
+        stageTitle.setTextColor(0xff8fe8a9);
+        stageTitle.setTextSize(9);
+        stageTitle.setTypeface(null, Typeface.BOLD);
+        stageTitle.setLetterSpacing(0.18f);
+        stageTitle.setPadding(dp(3), dp(10), 0, dp(4));
+        root.addView(stageTitle);
 
-        // Reference HUD row: left status+waveform+help, center exact face, right AI CORE + A logo
-        LinearLayout hudRow = new LinearLayout(this); hudRow.setOrientation(LinearLayout.HORIZONTAL); hudRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hrp = new LinearLayout.LayoutParams(-1, dp(276)); hrp.topMargin = dp(4); root.addView(hudRow, hrp);
-        LinearLayout leftCol = new LinearLayout(this); leftCol.setOrientation(LinearLayout.VERTICAL);
-        hudRow.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.05f));
-        sideStatus = new TextView(this); sideStatus.setTextColor(0xffd9ffe4); sideStatus.setTextSize(10); sideStatus.setPadding(dp(8), dp(8), dp(6), dp(8)); sideStatus.setBackground(hud(PANEL, NEON)); leftCol.addView(sideStatus);
-        WaveView wave = new WaveView(this); LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, dp(42)); wp.topMargin = dp(8); leftCol.addView(wave, wp);
-        TextView helpBox = new TextView(this); helpBox.setText("READY TO ASSIST\nSay “Hey Jonas” to begin."); helpBox.setTextColor(NEON); helpBox.setTextSize(12); helpBox.setTypeface(null, Typeface.BOLD); helpBox.setGravity(Gravity.CENTER); helpBox.setPadding(dp(6), dp(10), dp(6), dp(10)); helpBox.setBackground(hud(PANEL, NEON));
-        LinearLayout.LayoutParams hbp = new LinearLayout.LayoutParams(-1, -2); hbp.topMargin = dp(8); leftCol.addView(helpBox, hbp);
+        LinearLayout stage = new LinearLayout(this);
+        stage.setOrientation(LinearLayout.HORIZONTAL);
+        stage.setGravity(Gravity.CENTER_VERTICAL);
+        stage.setPadding(dp(5), dp(7), dp(5), dp(7));
+        stage.setBackground(hud(0x99051309, NEON_DIM));
+        LinearLayout.LayoutParams stageParams = new LinearLayout.LayoutParams(-1, dp(248));
+        root.addView(stage, stageParams);
+
+        LinearLayout leftCol = new LinearLayout(this);
+        leftCol.setOrientation(LinearLayout.VERTICAL);
+        leftCol.setGravity(Gravity.CENTER_VERTICAL);
+        stage.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 0.92f));
+
+        sideStatus = new TextView(this);
+        sideStatus.setTextColor(0xffd9ffe4);
+        sideStatus.setTextSize(8);
+        sideStatus.setLineSpacing(dp(3), 1f);
+        sideStatus.setPadding(dp(6), dp(9), dp(4), dp(9));
+        sideStatus.setBackground(hud(0xdd071b0e, NEON_DIM));
+        leftCol.addView(sideStatus, new LinearLayout.LayoutParams(-1, -2));
+
+        WaveView wave = new WaveView(this);
+        LinearLayout.LayoutParams waveParams = new LinearLayout.LayoutParams(-1, dp(46));
+        waveParams.topMargin = dp(9);
+        leftCol.addView(wave, waveParams);
+
+        TextView listenHint = new TextView(this);
+        listenHint.setText("VOICE\nINTERFACE");
+        listenHint.setTextColor(0xff79d995);
+        listenHint.setTextSize(8);
+        listenHint.setGravity(Gravity.CENTER);
+        listenHint.setLetterSpacing(0.10f);
+        listenHint.setPadding(dp(3), dp(7), dp(3), dp(7));
+        listenHint.setBackground(round(0xff06150b, 8, 0xff1a6335));
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+        hintParams.topMargin = dp(8);
+        leftCol.addView(listenHint, hintParams);
+
         faceView = new JarvisFaceView(this);
-        hudRow.addView(faceView, new LinearLayout.LayoutParams(0, -1, 2.15f));
-        LinearLayout rightCol = new LinearLayout(this); rightCol.setOrientation(LinearLayout.VERTICAL);
-        hudRow.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1.05f));
-        corePanel = new TextView(this); corePanel.setTextColor(0xffd9ffe4); corePanel.setTextSize(9); corePanel.setLineSpacing(dp(3), 1f); corePanel.setPadding(dp(8), dp(8), dp(6), dp(8)); corePanel.setBackground(hud(PANEL, NEON)); rightCol.addView(corePanel);
-        TextView aLogo = new TextView(this); aLogo.setText("AI"); aLogo.setTextColor(NEON); aLogo.setTextSize(23); aLogo.setTypeface(null, Typeface.BOLD); aLogo.setGravity(Gravity.CENTER);
-        GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.argb(160,4,24,12)); ring.setStroke(dp(3), NEON); aLogo.setBackground(ring);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(76), dp(76)); alp.gravity = Gravity.CENTER; alp.topMargin = dp(14); rightCol.addView(aLogo, alp);
+        LinearLayout.LayoutParams faceParams = new LinearLayout.LayoutParams(0, -1, 2.25f);
+        faceParams.setMargins(dp(2), 0, dp(2), 0);
+        stage.addView(faceView, faceParams);
+
+        LinearLayout rightCol = new LinearLayout(this);
+        rightCol.setOrientation(LinearLayout.VERTICAL);
+        rightCol.setGravity(Gravity.CENTER_VERTICAL);
+        stage.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 0.92f));
+
+        corePanel = new TextView(this);
+        corePanel.setTextColor(0xffd9ffe4);
+        corePanel.setTextSize(8);
+        corePanel.setLineSpacing(dp(3), 1f);
+        corePanel.setPadding(dp(6), dp(9), dp(4), dp(9));
+        corePanel.setBackground(hud(0xdd071b0e, NEON_DIM));
+        rightCol.addView(corePanel, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView coreOrb = new TextView(this);
+        coreOrb.setText("◈");
+        coreOrb.setTextColor(NEON);
+        coreOrb.setTextSize(31);
+        coreOrb.setGravity(Gravity.CENTER);
+        GradientDrawable orbBg = new GradientDrawable();
+        orbBg.setShape(GradientDrawable.OVAL);
+        orbBg.setColor(0xff04140a);
+        orbBg.setStroke(dp(2), NEON);
+        coreOrb.setBackground(orbBg);
+        LinearLayout.LayoutParams orbParams = new LinearLayout.LayoutParams(dp(54), dp(54));
+        orbParams.gravity = Gravity.CENTER;
+        orbParams.topMargin = dp(10);
+        rightCol.addView(coreOrb, orbParams);
         refreshSideStatus();
 
-        // Pill buttons like reference
-        LinearLayout pills = new LinearLayout(this); pills.setOrientation(LinearLayout.HORIZONTAL); root.addView(pills);
-        Button game = button("\uD83C\uDFAE  Game Zone\nFun & Play", false); pills.addView(game, weight());
-        game.setOnClickListener(v -> ask("\u098f\u0995\u099f\u09be \u09ae\u099c\u09be\u09b0 \u0997\u09c7\u09ae \u09b8\u09be\u099c\u09c7\u09b8\u09cd\u099f \u0995\u09b0\u09cb"));
-        Button chatPill = button("\uD83D\uDCAC  Chat with JONAS\nLet's talk", false); pills.addView(chatPill, weight());
-        chatPill.setOnClickListener(v -> input.requestFocus());
+        // Quick actions are now a dedicated control dock.
+        TextView actionTitle = new TextView(this);
+        actionTitle.setText("QUICK ACCESS");
+        actionTitle.setTextColor(0xff8fe8a9);
+        actionTitle.setTextSize(9);
+        actionTitle.setTypeface(null, Typeface.BOLD);
+        actionTitle.setLetterSpacing(0.18f);
+        actionTitle.setPadding(dp(3), dp(9), 0, dp(4));
+        root.addView(actionTitle);
 
-        ScrollView scroll = new ScrollView(this); scroll.setFillViewport(false); messages = new LinearLayout(this); messages.setOrientation(LinearLayout.VERTICAL); scroll.addView(messages);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1); sp.topMargin = dp(8); root.addView(scroll, sp);
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(chips);
+        Button notesChip = chip("▤\nNOTES");
+        chips.addView(notesChip, chipParams());
+        notesChip.setOnClickListener(v -> ask("আমার নোট"));
+        Button tasksChip = chip("✓\nTASKS");
+        chips.addView(tasksChip, chipParams());
+        tasksChip.setOnClickListener(v -> {
+            input.setText("note ");
+            input.setSelection(input.getText().length());
+            input.requestFocus();
+        });
+        Button pcChip = chip("⌘\nDEVICE");
+        chips.addView(pcChip, chipParams());
+        pcChip.setOnClickListener(v -> {
+            try { startActivity(new Intent(android.provider.Settings.ACTION_SETTINGS)); }
+            catch (Exception ignored) {}
+        });
+        Button remChip = chip("◷\nALARM");
+        chips.addView(remChip, chipParams());
+        remChip.setOnClickListener(v -> {
+            input.setText("alarm ");
+            input.setSelection(input.getText().length());
+            input.requestFocus();
+        });
 
-        LinearLayout inputRow = new LinearLayout(this); inputRow.setOrientation(LinearLayout.HORIZONTAL); inputRow.setGravity(Gravity.CENTER_VERTICAL); root.addView(inputRow);
-        input = new EditText(this); input.setSingleLine(false); input.setMinLines(1); input.setMaxLines(3); input.setTextColor(Color.WHITE); input.setHintTextColor(0xff6fae82); input.setHint("Message JONAS..."); input.setTextSize(15); input.setPadding(dp(14), dp(10), dp(14), dp(10)); input.setBackground(round(PANEL, 22, NEON_DIM)); input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        LinearLayout wakeRow = new LinearLayout(this);
+        wakeRow.setOrientation(LinearLayout.HORIZONTAL);
+        wakeRow.setGravity(Gravity.END);
+        root.addView(wakeRow);
+        wakeButton = chip("◉  WAKE WORD OFF");
+        LinearLayout.LayoutParams wakeParams = new LinearLayout.LayoutParams(-2, dp(34));
+        wakeParams.topMargin = dp(5);
+        wakeRow.addView(wakeButton, wakeParams);
+        wakeButton.setOnClickListener(v -> toggleWake());
+
+        // Conversation area remains live and scrollable.
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        messages = new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(messages);
+        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        scrollParams.topMargin = dp(5);
+        root.addView(scroll, scrollParams);
+
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams inputRowParams = new LinearLayout.LayoutParams(-1, -2);
+        inputRowParams.topMargin = dp(5);
+        root.addView(inputRow, inputRowParams);
+
+        input = new EditText(this);
+        input.setSingleLine(false);
+        input.setMinLines(1);
+        input.setMaxLines(3);
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(0xff6fae82);
+        input.setHint("Ask JONAS anything...");
+        input.setTextSize(14);
+        input.setPadding(dp(14), dp(10), dp(14), dp(10));
+        input.setBackground(round(0xff07170d, 18, NEON_DIM));
+        input.setImeOptions(EditorInfo.IME_ACTION_SEND);
         inputRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = button("SEND", true); LinearLayout.LayoutParams sendP = new LinearLayout.LayoutParams(dp(74), dp(46)); sendP.setMargins(dp(6), 0, 0, 0); inputRow.addView(send, sendP); send.setOnClickListener(v -> sendTyped());
-        input.setOnEditorActionListener((v, action, event) -> { if (action == EditorInfo.IME_ACTION_SEND) { sendTyped(); return true; } return false; });
 
-        wakeStatus = new TextView(this); wakeStatus.setText("Wake phrase works while this app is open and active."); wakeStatus.setTextColor(0xff6fae82); wakeStatus.setTextSize(10); wakeStatus.setGravity(Gravity.CENTER); wakeStatus.setPadding(0, dp(6), 0, dp(4)); root.addView(wakeStatus);
+        Button send = button("SEND", true);
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(dp(70), dp(44));
+        sendParams.setMargins(dp(6), 0, 0, 0);
+        inputRow.addView(send, sendParams);
+        send.setOnClickListener(v -> sendTyped());
+        input.setOnEditorActionListener((v, action, event) -> {
+            if (action == EditorInfo.IME_ACTION_SEND) {
+                sendTyped();
+                return true;
+            }
+            return false;
+        });
 
-        // Bottom navigation: Home / Chat / START / Commands / Profile
-        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.HORIZONTAL); nav.setGravity(Gravity.CENTER_VERTICAL); nav.setPadding(dp(4), dp(6), dp(4), dp(6)); nav.setBackground(hud(Color.argb(210, 4, 18, 9), NEON)); root.addView(nav);
-        Button homeNav = navButton("\uD83C\uDFE0\nHome"); nav.addView(homeNav, weight());
-        homeNav.setOnClickListener(v -> { pressAnim(v); status.setText("\u25cf  ONLINE  \u2022  GEMINI READY"); refreshDashboard(); });
-        Button chatNav = navButton("\uD83D\uDCAC\nChat"); nav.addView(chatNav, weight());
+        wakeStatus = new TextView(this);
+        wakeStatus.setText("Wake phrase works while JONAS is open and active.");
+        wakeStatus.setTextColor(0xff6fae82);
+        wakeStatus.setTextSize(9);
+        wakeStatus.setGravity(Gravity.CENTER);
+        wakeStatus.setPadding(0, dp(4), 0, dp(3));
+        root.addView(wakeStatus);
+
+        // Bottom command dock with a prominent voice action.
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setPadding(dp(4), dp(5), dp(4), dp(5));
+        nav.setBackground(hud(0xe6051209, NEON_DIM));
+        root.addView(nav);
+
+        Button homeNav = navButton("⌂\nHOME");
+        nav.addView(homeNav, weight());
+        homeNav.setOnClickListener(v -> {
+            pressAnim(v);
+            status.setText("●  JONAS CORE  /  ONLINE");
+            refreshDashboard();
+        });
+
+        Button chatNav = navButton("▤\nCHAT");
+        nav.addView(chatNav, weight());
         chatNav.setOnClickListener(v -> input.requestFocus());
-        micButton = new Button(this); micButton.setText("\uD83C\uDFA4"); micButton.setContentDescription("START"); micButton.setTextSize(24); micButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD); micButton.setAllCaps(false); micButton.setTextColor(NEON);
-        GradientDrawable startBg = new GradientDrawable(); startBg.setShape(GradientDrawable.OVAL); startBg.setColor(Color.argb(220,3,26,12)); startBg.setStroke(dp(3), NEON); micButton.setBackground(startBg);
-        LinearLayout.LayoutParams startP = new LinearLayout.LayoutParams(dp(66), dp(66)); startP.setMargins(dp(4), 0, dp(4), 0); nav.addView(micButton, startP);
+
+        micButton = new Button(this);
+        micButton.setText("◉");
+        micButton.setContentDescription("START VOICE");
+        micButton.setTextSize(25);
+        micButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        micButton.setAllCaps(false);
+        micButton.setTextColor(NEON);
+        GradientDrawable startBg = new GradientDrawable();
+        startBg.setShape(GradientDrawable.OVAL);
+        startBg.setColor(0xff06200e);
+        startBg.setStroke(dp(3), NEON);
+        micButton.setBackground(startBg);
+        LinearLayout.LayoutParams startParams = new LinearLayout.LayoutParams(dp(62), dp(62));
+        startParams.setMargins(dp(5), 0, dp(5), 0);
+        nav.addView(micButton, startParams);
         micButton.setOnClickListener(v -> startManualListening());
-        Button cmdNav = navButton("\u2630\nCommands"); nav.addView(cmdNav, weight());
-        cmdNav.setOnClickListener(v -> { String list = "Commands:\n\u2022 \u099f\u09b0\u09cd\u099a \u099c\u09cd\u09ac\u09be\u09b2\u09be\u0993 / \u09ac\u09a8\u09cd\u09a7 \u0995\u09b0\u09cb\n\u2022 \u09ad\u09b2\u09bf\u0989\u09ae \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 brightness \u09ac\u09be\u09a1\u09bc\u09be\u0993 / \u0995\u09ae\u09be\u0993\n\u2022 \u09ab\u09c7\u09b8\u09ac\u09c1\u0995 \u0996\u09cb\u09b2\u09cb, \u0987\u0989\u099f\u09bf\u0989\u09ac \u0996\u09cb\u09b2\u09cb\n\u2022 \u09ac\u09cd\u09af\u09be\u099f\u09be\u09b0\u09bf, \u09b8\u09ae\u09af\u09bc, \u0986\u09ac\u09b9\u09be\u0993\u09af\u09bc\u09be\n\u2022 alarm 7:30, timer 5\n\u2022 \u09ae\u09a8\u09c7 \u09b0\u09be\u0996\u09cb... / \u0995\u09bf \u09ae\u09a8\u09c7 \u0986\u099b\u09c7?"; addMessage("JONAS", list); });
-        Button profNav = navButton("\uD83D\uDC64\nProfile"); nav.addView(profNav, weight());
+
+        Button cmdNav = navButton("≡\nCOMMANDS");
+        nav.addView(cmdNav, weight());
+        cmdNav.setOnClickListener(v -> {
+            String list = "Commands:\n• টর্চ জ্বালাও / বন্ধ করো\n• ভলিউম বাড়াও / কমাও\n• brightness বাড়াও / কমাও\n• ফেসবুক খোলো, ইউটিউব খোলো\n• ব্যাটারি, সময়, আবহাওয়া\n• alarm 7:30, timer 5\n• মনে রাখো... / কী মনে আছে?";
+            addMessage("JONAS", list);
+        });
+
+        Button profNav = navButton("◉\nPROFILE");
+        nav.addView(profNav, weight());
         profNav.setOnClickListener(v -> showMemoryDialog());
     }
-
     private LinearLayout.LayoutParams chipParams() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(58), 1); p.setMargins(dp(3), 0, dp(3), 0); return p; }
     private Button chip(String label) { Button b = new Button(this); b.setText(label); b.setTextSize(11); b.setAllCaps(false); b.setTextColor(0xffd9ffe4); b.setLetterSpacing(0.08f); b.setBackground(hud(PANEL, NEON)); return b; }
     private Button navButton(String label) { Button b = new Button(this); b.setText(label); b.setTextSize(10); b.setAllCaps(false); b.setTextColor(0xff9dffc0); b.setLetterSpacing(0.06f); b.setBackground(round(Color.TRANSPARENT, 14, 0)); return b; }
