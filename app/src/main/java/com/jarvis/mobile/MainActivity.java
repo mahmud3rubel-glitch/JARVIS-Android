@@ -619,52 +619,119 @@ public class MainActivity extends Activity {
             super.onDraw(canvas);
             long now = System.currentTimeMillis();
             float w = getWidth(), h = getHeight(), cx = w / 2f;
-            // HUD rings behind face, like reference
-            paint.setShader(null); paint.setStyle(Paint.Style.STROKE);
+            // Distinct glow per state: listening = mint expanding pulse,
+            // thinking = amber/violet slow rotating glow, speaking = strong
+            // green pulse in time with the voice, idle = soft green.
+            int glowCore, glowMid, glowEdge;
+            float glowPulse;
+            if (speaking) {
+                glowCore = 0x6600ff66; glowMid = 0x3300ff66; glowEdge = 0x0000ff66;
+                glowPulse = 0.75f + 0.25f * (float) Math.abs(Math.sin(now / 110.0));
+            } else if (thinking) {
+                glowCore = 0x55ffaa00; glowMid = 0x338833ff; glowEdge = 0x008833ff;
+                glowPulse = 0.55f + 0.45f * (float) (0.5 + 0.5 * Math.sin(now / 450.0));
+            } else if (listening) {
+                glowCore = 0x5500ffcc; glowMid = 0x2b00ffcc; glowEdge = 0x0000ffcc;
+                glowPulse = 0.6f + 0.4f * (float) (0.5 + 0.5 * Math.sin(now / 260.0));
+            } else {
+                glowCore = 0x2b00ff66; glowMid = 0x1400ff66; glowEdge = 0x0000ff66;
+                glowPulse = 0.5f + 0.2f * (float) (0.5 + 0.5 * Math.sin(now / 900.0));
+            }
+            float glowR = w * (0.52f + 0.05f * glowPulse);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new android.graphics.RadialGradient(cx, h * 0.46f, glowR,
+                    new int[]{glowCore, glowMid, glowEdge}, new float[]{0f, 0.55f, 1f},
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawCircle(cx, h * 0.46f, glowR, paint);
+            paint.setShader(null);
+            // HUD rings behind face, like reference; colour/width follow state
+            int ringColor = speaking ? 0xdd00ff66 : thinking ? 0xccffaa00 : listening ? 0xcc00ffcc : 0xaa00ff66;
+            int ringDim = speaking ? 0x6600ff66 : thinking ? 0x558833ff : listening ? 0x5500ffcc : 0x4400ff66;
+            paint.setStyle(Paint.Style.STROKE);
             for (int i = 0; i < 3; i++) {
-                paint.setColor(i == 0 ? 0xaa00ff66 : 0x4400ff66); paint.setStrokeWidth(dp(i == 0 ? 2 : 1));
-                float r = w * (0.46f - i * 0.045f) + (listening ? (float)(Math.sin(now / 220.0) * dp(3)) : 0);
+                paint.setColor(i == 0 ? ringColor : ringDim);
+                paint.setStrokeWidth(dp(i == 0 ? (speaking || thinking || listening ? 3 : 2) : 1));
+                float r = w * (0.46f - i * 0.045f)
+                        + (listening ? (float)(Math.sin(now / 220.0) * dp(4)) : 0)
+                        + (speaking ? (float)(Math.abs(Math.sin(now / 110.0)) * dp(3)) : 0)
+                        + (thinking ? (float)(Math.sin(now / 450.0) * dp(2)) : 0);
                 canvas.drawCircle(cx, h * 0.46f, r, paint);
             }
-            // segmented arc ticks
-            paint.setColor(NEON); paint.setStrokeWidth(dp(4)); paint.setStrokeCap(Paint.Cap.BUTT);
-            float rot = thinking ? (now / 6f) % 360 : 0;
+            // segmented arc ticks (rotate while thinking, faster while speaking)
+            paint.setColor(speaking ? NEON : thinking ? 0xffffaa00 : listening ? 0xff00ffcc : NEON);
+            paint.setStrokeWidth(dp(4)); paint.setStrokeCap(Paint.Cap.BUTT);
+            float rot = thinking ? (now / 6f) % 360 : speaking ? (now / 18f) % 360 : listening ? (now / 30f) % 360 : 0;
             for (int i = 0; i < 10; i++) canvas.drawArc(new RectF(cx - w * 0.47f, h * 0.46f - w * 0.47f, cx + w * 0.47f, h * 0.46f + w * 0.47f), rot + i * 36, 14, false, paint);
             // exact reference face
             float fw = w * 0.98f, fh = fw * 490f / 530f;
             if (fh > h * 0.88f) { fh = h * 0.88f; fw = fh * 530f / 490f; }
             float left = cx - fw / 2f, top = h * 0.02f;
+            // The face image itself gently moves: breathing bob + slight head
+            // tilt + scale, stronger and quicker while speaking, a slow
+            // thoughtful tilt while thinking, alert stillness while listening.
+            float bob, tilt, faceScale;
+            if (speaking) {
+                bob = (float)(Math.sin(now / 180.0) * dp(3.5));
+                tilt = (float)(Math.sin(now / 520.0) * 2.0);
+                faceScale = 1.012f + 0.010f * (float) Math.abs(Math.sin(now / 110.0));
+            } else if (thinking) {
+                bob = (float)(Math.sin(now / 700.0) * dp(2));
+                tilt = 2.2f + (float)(Math.sin(now / 900.0) * 1.2);
+                faceScale = 1.0f + 0.006f * (float) Math.sin(now / 700.0);
+            } else if (listening) {
+                bob = (float)(Math.sin(now / 500.0) * dp(1.5));
+                tilt = -1.4f + (float)(Math.sin(now / 800.0) * 0.8);
+                faceScale = 1.008f + 0.005f * (float) Math.sin(now / 400.0);
+            } else {
+                bob = (float)(Math.sin(now / 900.0) * dp(2));
+                tilt = (float)(Math.sin(now / 1400.0) * 1.2);
+                faceScale = 1.0f + 0.008f * (float) Math.sin(now / 900.0);
+            }
+            canvas.save();
+            canvas.translate(cx, top + fh / 2f + bob);
+            canvas.rotate(tilt);
+            canvas.scale(faceScale, faceScale);
+            canvas.translate(-cx, -(top + fh / 2f));
             if (faceBitmap != null) {
                 paint.setStyle(Paint.Style.FILL);
                 canvas.drawBitmap(faceBitmap, null, new RectF(left, top, left + fw, top + fh), paint);
             }
-            // blink overlay on exact eyes (relative positions in cropped face)
+            // Blink exactly over the eyes in the embedded 424x392 face crop:
+            // eye centres measured at x 0.358 / 0.638, y 0.535 of the crop.
             boolean blink = (now % 3200) < 150;
             if (blink) {
-                paint.setStyle(Paint.Style.FILL); paint.setColor(0xff02140a);
-                canvas.drawOval(new RectF(left + fw * 0.315f, top + fh * 0.455f, left + fw * 0.445f, top + fh * 0.52f), paint);
-                canvas.drawOval(new RectF(left + fw * 0.575f, top + fh * 0.455f, left + fw * 0.705f, top + fh * 0.52f), paint);
-                paint.setStyle(Paint.Style.STROKE); paint.setColor(NEON); paint.setStrokeWidth(dp(2));
-                canvas.drawLine(left + fw * 0.33f, top + fh * 0.49f, left + fw * 0.43f, top + fh * 0.49f, paint);
-                canvas.drawLine(left + fw * 0.59f, top + fh * 0.49f, left + fw * 0.69f, top + fh * 0.49f, paint);
+                paint.setStyle(Paint.Style.FILL); paint.setColor(0xeb02140a);
+                canvas.drawOval(new RectF(left + fw * 0.300f, top + fh * 0.515f, left + fw * 0.415f, top + fh * 0.555f), paint);
+                canvas.drawOval(new RectF(left + fw * 0.580f, top + fh * 0.515f, left + fw * 0.695f, top + fh * 0.555f), paint);
+                paint.setStyle(Paint.Style.STROKE); paint.setColor(0xdc00ff66); paint.setStrokeWidth(dp(2));
+                canvas.drawArc(new RectF(left + fw * 0.310f, top + fh * 0.515f, left + fw * 0.405f, top + fh * 0.565f), 15, 150, false, paint);
+                canvas.drawArc(new RectF(left + fw * 0.590f, top + fh * 0.515f, left + fw * 0.685f, top + fh * 0.565f), 15, 150, false, paint);
             }
-            // lip-sync overlay on exact mouth
+            // Lip-sync on the face image's own lips: mouth opening measured at
+            // x 0.495, y 0.812 of the crop (the old 0.735 sat on the nose).
+            // A small dark opening between the real lips scales while speaking,
+            // with a soft green glow so it blends into the hologram face.
             if (speaking) {
-                float open = dp(3) + (float)(Math.abs(Math.sin(now / 95.0)) * dp(9) + Math.abs(Math.sin(now / 47.0)) * dp(3));
-                float mx = left + fw * 0.51f, my = top + fh * 0.735f;
-                paint.setStyle(Paint.Style.FILL); paint.setColor(0xee010d06);
-                canvas.drawOval(new RectF(mx - fw * 0.075f, my - open * 0.4f, mx + fw * 0.075f, my + open), paint);
-                paint.setStyle(Paint.Style.STROKE); paint.setColor(NEON); paint.setStrokeWidth(dp(1));
-                canvas.drawOval(new RectF(mx - fw * 0.075f, my - open * 0.4f, mx + fw * 0.075f, my + open), paint);
+                float amt = (float)(0.35 + 0.65 * Math.abs(Math.sin(now / 110.0) * 0.7 + Math.sin(now / 53.0) * 0.3));
+                float mx = left + fw * 0.495f, my = top + fh * 0.812f;
+                float hw = fw * (0.058f + 0.012f * amt);
+                float oh = fh * (0.004f + 0.016f * amt);
+                paint.setStyle(Paint.Style.FILL); paint.setColor(0x3700ff66);
+                canvas.drawOval(new RectF(mx - hw * 1.1f, my - oh * 1.3f, mx + hw * 1.1f, my + oh * 1.3f), paint);
+                paint.setColor(0xcd010d06);
+                canvas.drawOval(new RectF(mx - hw, my - oh, mx + hw, my + oh), paint);
+                paint.setStyle(Paint.Style.STROKE); paint.setColor(0x9600ff66); paint.setStrokeWidth(dp(1));
+                canvas.drawArc(new RectF(mx - hw * 1.05f, my - oh * 1.2f, mx + hw * 1.05f, my + oh * 2.2f), 20, 140, false, paint);
             }
-            // pedestal glow ellipse under chin
+            canvas.restore();
+            // pedestal glow ellipse under chin (colour follows state)
             float py = top + fh * 0.99f;
             paint.setStyle(Paint.Style.STROKE);
             for (int i = 0; i < 3; i++) {
-                paint.setColor(speaking ? 0xcc00ff66 : 0x7700ff66); paint.setStrokeWidth(dp(2));
+                paint.setColor(speaking ? 0xee00ff66 : thinking ? 0xccffaa00 : listening ? 0xcc00ffcc : 0x7700ff66); paint.setStrokeWidth(dp(2));
                 canvas.drawOval(new RectF(cx - fw * (0.42f - i * 0.07f), py - dp(6 + i * 4), cx + fw * (0.42f - i * 0.07f), py + dp(8 + i * 4)), paint);
             }
-            paint.setStyle(Paint.Style.FILL); paint.setColor(0x5500ff66);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(speaking ? 0x8800ff66 : thinking ? 0x66ffaa00 : listening ? 0x6600ffcc : 0x5500ff66);
             canvas.drawOval(new RectF(cx - fw * 0.16f, py - dp(5), cx + fw * 0.16f, py + dp(6)), paint);
         }
     }
