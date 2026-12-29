@@ -120,7 +120,8 @@ public class MainActivity extends Activity {
     private LinearLayout root, messages;
     private EditText input;
     private TextView status, wakeStatus, dashboard, sideStatus, corePanel;
-    private Button micButton, wakeButton;
+    private Button micButton, wakeButton, bgWakeButton;
+    private boolean bgWakeEnabled = false;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private boolean ttsReady = false, wakeEnabled = false, awaitingCommand = false, manualListening = false;
@@ -147,6 +148,7 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("jarvis", MODE_PRIVATE);
+        bgWakeEnabled = prefs.getBoolean("bg_wake", false);
         apiKey = prefs.getString("gemini_key", "");
         buildUi();
         tts = new TextToSpeech(this, result -> { ttsReady = result == TextToSpeech.SUCCESS; if (ttsReady) { tts.setLanguage(new Locale("bn", "BD")); pickFemaleVoice();
@@ -158,7 +160,9 @@ public class MainActivity extends Activity {
         loadMemory();
         addMessage("JONAS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
         if (apiKey.isEmpty()) showApiKeyDialog();
+        handleWakeIntent(getIntent());
     }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handleWakeIntent(intent); }
 
     private void buildUi() {
         root = new LinearLayout(this);
@@ -377,6 +381,11 @@ public class MainActivity extends Activity {
         wakeParams.topMargin = dp(5);
         wakeRow.addView(wakeButton, wakeParams);
         wakeButton.setOnClickListener(v -> toggleWake());
+        bgWakeButton = chip(bgWakeEnabled ? "◉  BG WAKE ON" : "◉  BG WAKE OFF");
+        LinearLayout.LayoutParams bgWakeParams = new LinearLayout.LayoutParams(-2, dp(34));
+        bgWakeParams.topMargin = dp(5); bgWakeParams.leftMargin = dp(6);
+        wakeRow.addView(bgWakeButton, bgWakeParams);
+        bgWakeButton.setOnClickListener(v -> toggleBgWake());
 
         // Conversation area remains live and scrollable.
         ScrollView scroll = new ScrollView(this);
@@ -422,7 +431,7 @@ public class MainActivity extends Activity {
         });
 
         wakeStatus = new TextView(this);
-        wakeStatus.setText("Wake phrase works while JONAS is open and active.");
+        wakeStatus.setText(bgWakeEnabled ? "Background wake ON: Hey Jonas bolle app khulbe." : "Wake phrase works while JONAS is open. BG WAKE on korle background-eo shunbe.");
         wakeStatus.setTextColor(0xff6fae82);
         wakeStatus.setTextSize(9);
         wakeStatus.setGravity(Gravity.CENTER);
@@ -1263,7 +1272,58 @@ public class MainActivity extends Activity {
     }
     private void stopListening() { listenGeneration++; log("stop gen=" + listenGeneration); if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; micButton.setText("\uD83C\uDFA4"); }
 
-    @Override protected void onPause() { activityResumed = false; stopListening(); super.onPause(); }
-    @Override protected void onResume() { super.onResume(); activityResumed = true; if (wakeEnabled && audioGranted()) startListening(awaitingCommand ? false : true); }
+
+    private void handleWakeIntent(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra("wake_command", false)) return;
+        intent.removeExtra("wake_command");
+        String cmd = intent.getStringExtra("wake_text");
+        intent.removeExtra("wake_text");
+        wakeEnabled = true;
+        if (wakeButton != null) wakeButton.setText("\uD83C\uDFA4 Wake ON");
+        log("wake intent cmd=" + cmd);
+        if (cmd != null && !cmd.trim().isEmpty()) { awaitingCommand = false; ask(cmd.trim()); }
+        else { awaitingCommand = true; lastWakeAt = System.currentTimeMillis(); status.setText("◉  YES? SPEAK YOUR COMMAND"); speak("হ্যাঁ, বলুন"); }
+    }
+    private void startBgWakeService() {
+        try {
+            Intent i = new Intent(this, WakeService.class);
+            if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+            log("bg wake service start requested");
+        } catch (Exception e) { log("bg wake start failed " + e); }
+    }
+    private void stopBgWakeService() {
+        try { Intent i = new Intent(this, WakeService.class); i.setAction("stop"); startService(i); } catch (Exception ignored) {}
+        try { stopService(new Intent(this, WakeService.class)); } catch (Exception ignored) {}
+    }
+    private void toggleBgWake() {
+        if (bgWakeEnabled) {
+            bgWakeEnabled = false; prefs.edit().putBoolean("bg_wake", false).apply();
+            bgWakeButton.setText("◉  BG WAKE OFF"); stopBgWakeService();
+            wakeStatus.setText("Background wake off.");
+            return;
+        }
+        ensureAudio(() -> {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
+            }
+            new AlertDialog.Builder(this).setTitle("Background wake")
+                .setMessage("BG WAKE on korle ekta notification thakbe ar JONAS background-e 'Hey Jonas' shunbe. Battery beshi khabe. Valo result-er jonno:\n\n1. Mic permission: Allow\n2. Notification permission: Allow\n3. Battery optimization: JONAS-er jonno 'Don't optimize / Unrestricted' koro (nicher button)\n\nScreen off thakle kichu phone-e kaj nao korte pare.")
+                .setNegativeButton("CANCEL", null)
+                .setNeutralButton("BATTERY SETTINGS", (d, w) -> {
+                    try { Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS); i.setData(android.net.Uri.parse("package:" + getPackageName())); startActivity(i); }
+                    catch (Exception e) { try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) {} }
+                })
+                .setPositiveButton("BG WAKE ON", (d, w) -> {
+                    bgWakeEnabled = true; prefs.edit().putBoolean("bg_wake", true).apply();
+                    bgWakeButton.setText("◉  BG WAKE ON");
+                    wakeEnabled = true; wakeButton.setText("\uD83C\uDFA4 Wake ON");
+                    wakeStatus.setText("Background wake ON: app bondho kore Hey Jonas bolo.");
+                    if (!listening) startListening(true);
+                    Toast.makeText(this, "BG WAKE ON — ekhon Home chepe Hey Jonas bolo", Toast.LENGTH_LONG).show();
+                }).show();
+        });
+    }
+    @Override protected void onPause() { activityResumed = false; stopListening(); if (bgWakeEnabled && audioGranted()) startBgWakeService(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); activityResumed = true; stopBgWakeService(); if ((wakeEnabled || bgWakeEnabled) && audioGranted() && !listening) startListening(awaitingCommand ? false : true); }
     @Override protected void onDestroy() { activityResumed = false; stopListening(); if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
 }
