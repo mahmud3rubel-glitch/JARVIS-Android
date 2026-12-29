@@ -372,8 +372,9 @@ public class MainActivity extends Activity {
     private String callGemini(String prompt) throws Exception { return callGemini(prompt, true); }
     private String callGeminiNoSearch(String prompt) throws Exception { return callGemini(prompt, false); }
     private String callGemini(String prompt, boolean allowSearch) throws Exception {
-        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=" + URLEncoder.encode(apiKey, "UTF-8"));
+        URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
         HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        c.setRequestProperty("x-goog-api-key", apiKey);
         JSONArray contents = loadHistoryArray();
         String facts = factsText();
         JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with long-term memory. Known facts about the user: " + (facts.isEmpty() ? "(none yet)" : facts.replace("\n", "; ")) + ". Use these naturally, never invent facts, and update your understanding when the user corrects something. Remember name, preferences, family, work and plans from the conversation. Be concise, friendly, and clear. Greet with আসসালামু আলাইকুম or হ্যালো, never নমস্কার. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. When live search results are used, mention the date or source briefly. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
