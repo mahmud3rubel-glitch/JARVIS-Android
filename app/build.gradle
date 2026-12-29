@@ -11,3 +11,47 @@ android {
         versionName '1.2.0'
     }
 }
+
+// Launcher icon: binary PNGs cannot be pushed through our tooling, so the
+// 512px icon is stored base64 (app/icon/ic_launcher_512.png.b64) and decoded
+// into proper mipmap/drawable PNGs here, before resources are merged.
+tasks.register('generateLauncherIcons') {
+    doLast {
+        def b64 = file('icon/ic_launcher_512.png.b64').text.replaceAll('\\s', '')
+        def src = javax.imageio.ImageIO.read(
+                new ByteArrayInputStream(java.util.Base64.decoder.decode(b64)))
+        def scaled = { img, int size ->
+            def out = new java.awt.image.BufferedImage(size, size,
+                    java.awt.image.BufferedImage.TYPE_INT_RGB)
+            def g = out.createGraphics()
+            g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+            g.drawImage(img, 0, 0, size, size, null)
+            g.dispose()
+            out
+        }
+        [['mdpi', 48], ['hdpi', 72], ['xhdpi', 96], ['xxhdpi', 144], ['xxxhdpi', 192]].each { d, s ->
+            def f = file("src/main/res/mipmap-${d}/ic_launcher.png")
+            f.parentFile.mkdirs()
+            javax.imageio.ImageIO.write(scaled(src, s), 'png', f)
+        }
+        // Adaptive foreground: image inside the safe zone on black, so the
+        // launcher mask does not crop the JONAS text.
+        int canvas = 432
+        int inner = 311
+        def fg = new java.awt.image.BufferedImage(canvas, canvas,
+                java.awt.image.BufferedImage.TYPE_INT_RGB)
+        def g2 = fg.createGraphics()
+        g2.setColor(java.awt.Color.BLACK)
+        g2.fillRect(0, 0, canvas, canvas)
+        g2.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION,
+                java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        int off = (canvas - inner) / 2
+        g2.drawImage(src, off, off, inner, inner, null)
+        g2.dispose()
+        def ff = file('src/main/res/drawable-xxxhdpi/ic_launcher_fg.png')
+        ff.parentFile.mkdirs()
+        javax.imageio.ImageIO.write(fg, 'png', ff)
+    }
+}
+tasks.named('preBuild').configure { dependsOn 'generateLauncherIcons' }

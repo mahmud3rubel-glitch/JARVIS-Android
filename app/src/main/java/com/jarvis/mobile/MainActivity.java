@@ -1324,6 +1324,12 @@ public class MainActivity extends Activity {
         String p = lastPartial == null ? "" : lastPartial.trim();
         if (p.length() <= 2 || isOwnEcho(p)) return false;
         String rest = restAfterWake(p);
+        if (isWakeLike(p) && rest.trim().isEmpty()) {
+            // Heard only the wake word (e.g. "এই জনার"): prompt for command.
+            if (awaitingCommand) return false; // already awaiting; caller restarts capture
+            lastHeard = p; lastPartial = ""; debug("partial wake-only rescued: " + p);
+            beginCommandCapture(); speak("হ্যাঁ, বলুন"); return true;
+        }
         String cmd = (!rest.isEmpty() && p.length() - rest.length() <= 16) ? rest : p;
         if (cmd.trim().length() <= 2) return false;
         lastHeard = p; debug("partial rescued as command: " + cmd);
@@ -1359,6 +1365,9 @@ public class MainActivity extends Activity {
                 listening = false;
                 micButton.setText("\uD83C\uDFA4");
                 debug("onError gen=" + gen + " " + lastError + " partial=" + lastPartial);
+                if ((e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        && wakeMode && !awaitingCommand && !manualListening
+                        && rescueWakePartial()) return;
                 if ((awaitingCommand || manualListening)
                         && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                         && rescuePartial()) return;
@@ -1379,12 +1388,12 @@ public class MainActivity extends Activity {
                 String heard = a.get(0);
                 lastRecognizerEventAt = System.currentTimeMillis();
                 lastHeard = heard;
-                if (!wakeMode || awaitingCommand) lastPartial = heard;
+                lastPartial = heard; // wake mode too: NO_MATCH rescue needs it
                 status.setText("◉  শুনছি: " + heard);
                 debug("partial: " + heard);
                 if (wakeMode && !awaitingCommand) {
                     for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
-                        if (l.contains("jonas") || l.contains("jarvis") || l.contains("জোনাস") || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার")) {
+                        if (isWakeLike(t)) {
                             String rest = restAfterWake(t);
                             if (pendingWakeRest == null) {
                                 long now = System.currentTimeMillis();
@@ -1413,11 +1422,59 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, wakeMode ? 1500 : 2500);
         try { recognizer.startListening(i); } catch (Exception e) { lastError = "startListening threw: " + e; debug("start failed gen=" + gen); listening = false; if (voiceLoopEnabled()) scheduleRestart(1200, wakeMode); }
     }
-    private String restAfterWake(String spoken) {
+    // Fuzzy wake matching. bn-BD recognizer hears "Hey Jonas" as e.g.
+    // "এই জনার" / "জোনার" / "জনাস" — exact variants alone miss those.
+    private boolean isWakeToken(String tok) {
+        String t = tok.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
+        if (t.isEmpty()) return false;
+        if (t.startsWith("হায়দার") || t.startsWith("হাইদার")) return true;
+        // Bengali: জন/জোন/জুন + short suffix (া, ার, াস, াশ, েস, াছ...)
+        // জনার, জোনার, জোনা, জনাস, জোনাশ, জুনাস match; জনগণ/জনতা/জোনাকি do not.
+        for (String stem : new String[]{"জোন", "জন", "জুন", "জার্ভিস", "জারভিস", "জার্ভিশ", "জারবিস"}) {
+            if (t.startsWith(stem)) {
+                String suf = t.substring(stem.length());
+                if (suf.isEmpty() || suf.matches("া|ার|াস|াশ|েস|াছ|াসের|ারের|াকে")) return true;
+            }
+        }
+        // Latin mishearings of jonas/jarvis
+        return t.matches("jonas|jarvis|jonash|jones|jonah|jonar|jona|janus|jonus|janas|jarvish|jarbis|jarves|jonass")
+                || (t.startsWith("jon") && t.length() <= 6)
+                || (t.startsWith("jar") && t.length() <= 7 && t.contains("v"));
+    }
+    // End index (in spoken) of the wake phrase, or -1. Handles
+    // "এই জনার টর্চ জ্বালাও" -> rest "টর্চ জ্বালাও".
+    private int wakeEndIndex(String spoken) {
         String lower = spoken.toLowerCase(Locale.ROOT);
-        String[] wakes = {"hey jonas", "jonas", "হে জোনাস", "জোনাস", "হেই জোনাস", "hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস", "হায়দার"};
-        for (String w : wakes) { int i = lower.indexOf(w); if (i >= 0) return spoken.substring(i + w.length()).trim(); }
-        return "";
+        String[] phrases = {"হায়দার বিষ", "হায়দার বিশ্ব", "hey jonas", "hey jarvis",
+                "হে জোনাস", "হেই জোনাস", "এই জোনাস", "হে জনার", "হেই জনার", "এই জনার",
+                "হে জোনার", "এই জোনার", "হাই জার্ভিস", "হে জার্ভিস"};
+        for (String w : phrases) { int i = lower.indexOf(w); if (i >= 0) return i + w.length(); }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(spoken);
+        while (m.find()) if (isWakeToken(m.group())) return m.end();
+        return -1;
+    }
+    private boolean isWakeLike(String spoken) {
+        return spoken != null && wakeEndIndex(spoken) >= 0;
+    }
+    private String restAfterWake(String spoken) {
+        int end = wakeEndIndex(spoken);
+        return end >= 0 ? spoken.substring(end).trim() : "";
+    }
+    // NO_MATCH/TIMEOUT but partial heard something wake-like ("এই জনার"):
+    // treat as wake instead of silently restarting.
+    private boolean rescueWakePartial() {
+        String p = lastPartial == null ? "" : lastPartial.trim();
+        if (p.isEmpty()) p = lastHeard == null ? "" : lastHeard.trim();
+        if (!isWakeLike(p)) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastWakeAt < 2500) { debug("wake rescue debounced: " + p); return false; }
+        lastWakeAt = now;
+        String rest = restAfterWake(p);
+        lastHeard = p; lastPartial = ""; pendingWakeRest = null;
+        debug("NO_MATCH wake rescued: " + p + " rest=" + rest);
+        if (rest.trim().length() > 1) { awaitingCommand = false; status.setText("◉  শুনেছি: " + rest); ask(rest.trim()); }
+        else { beginCommandCapture(); speak("হ্যাঁ, বলুন"); }
+        return true;
     }
     private boolean isOwnEcho(String spoken) {
         String n = spoken.replaceAll("[.!?।,]+", " ").replaceAll("\\s+", " ").trim().toLowerCase(Locale.ROOT);
@@ -1434,13 +1491,11 @@ public class MainActivity extends Activity {
         if (a != null && !a.isEmpty()) {
             String spoken = a.get(0).trim();
             lastHeard = spoken; debug("onResults wakeMode=" + wakeMode + " spoken=" + spoken);
-            if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if (al.contains("jonas") || al.contains("jarvis") || al.contains("জোনাস") || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
+            if (wakeMode && !awaitingCommand) { for (String alt : a) { if (isWakeLike(alt)) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
             if (wakeMode && !awaitingCommand) {
-                String[] wakes = {"hey jonas", "jonas", "হে জোনাস", "জোনাস", "হেই জোনাস", "hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
-                int at = -1; String wakeWord = "";
-                for (String w : wakes) { int i = lower.indexOf(w); if (i >= 0) { at = i; wakeWord = w; break; } }
-                if (at >= 0) {
-                    String rest = spoken.substring(at + wakeWord.length()).trim();
+                int wakeEnd = wakeEndIndex(spoken);
+                if (wakeEnd >= 0) {
+                    String rest = spoken.substring(wakeEnd).trim();
                     if (!rest.isEmpty()) { awaitingCommand = false; ask(rest); }
                     else { lastWakeAt = System.currentTimeMillis(); log("final wake heard"); beginCommandCapture(); speak("হ্যাঁ, বলুন"); }
                 } else if (voiceLoopEnabled()) { debug("no wake word in: " + spoken); scheduleRestart(400, true); }
@@ -1448,8 +1503,7 @@ public class MainActivity extends Activity {
                 debug("own TTS echo ignored: " + spoken);
                 if (awaitingCommand && System.currentTimeMillis() < commandDeadline) scheduleRestart(400, false);
                 else if (voiceLoopEnabled()) { awaitingCommand = false; scheduleRestart(400, true); }
-            } else if (awaitingCommand && restAfterWake(spoken).isEmpty()
-                    && (lower.contains("jonas") || lower.contains("jarvis") || lower.contains("জোনাস") || lower.contains("জার্ভিস"))) {
+            } else if (awaitingCommand && restAfterWake(spoken).isEmpty() && isWakeLike(spoken)) {
                 debug("wake word repeated, still awaiting command");
                 scheduleRestart(400, false);
             } else { awaitingCommand = false; manualListening = false; status.setText("◉  শুনেছি: " + spoken); ask(spoken); }

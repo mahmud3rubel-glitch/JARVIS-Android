@@ -33,6 +33,7 @@ public class WakeService extends Service {
     private int generation = 0;
     private long lastWakeAt = 0;
     private String pendingRest = null;
+    private String lastPartial = "";
 
     private void log(String m) { Log.d("JONAS_BG_WAKE", System.currentTimeMillis() + " " + m); }
 
@@ -89,21 +90,39 @@ public class WakeService extends Service {
                 .build();
     }
 
-    private boolean isWake(String t) {
-        String l = t.toLowerCase(Locale.ROOT);
-        return l.contains("jonas") || l.contains("jarvis") || l.contains("জোনাস")
-                || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার");
+    // Fuzzy wake matching, same as MainActivity: bn-BD hears "Hey Jonas"
+    // as "এই জনার" / "জোনার" / "জনাস" etc.
+    private boolean isWakeToken(String tok) {
+        String x = tok.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
+        if (x.isEmpty()) return false;
+        if (x.startsWith("হায়দার") || x.startsWith("হাইদার")) return true;
+        for (String stem : new String[]{"জোন", "জন", "জুন", "জার্ভিস", "জারভিস", "জার্ভিশ", "জারবিস"}) {
+            if (x.startsWith(stem)) {
+                String suf = x.substring(stem.length());
+                if (suf.isEmpty() || suf.matches("া|ার|াস|াশ|েস|াছ|াসের|ারের|াকে")) return true;
+            }
+        }
+        return x.matches("jonas|jarvis|jonash|jones|jonah|jonar|jona|janus|jonus|janas|jarvish|jarbis|jarves|jonass")
+                || (x.startsWith("jon") && x.length() <= 6)
+                || (x.startsWith("jar") && x.length() <= 7 && x.contains("v"));
     }
 
-    private String restAfterWake(String spoken) {
+    private int wakeEndIndex(String spoken) {
         String lower = spoken.toLowerCase(Locale.ROOT);
-        String[] wakes = {"hey jonas", "jonas", "হে জোনাস", "জোনাস", "হেই জোনাস",
-                "hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
-        for (String w : wakes) {
-            int at = lower.indexOf(w);
-            if (at >= 0) return spoken.substring(at + w.length()).trim();
-        }
-        return "";
+        String[] phrases = {"হায়দার বিষ", "হায়দার বিশ্ব", "hey jonas", "hey jarvis",
+                "হে জোনাস", "হেই জোনাস", "এই জোনাস", "হে জনার", "হেই জনার", "এই জনার",
+                "হে জোনার", "এই জোনার", "হাই জার্ভিস", "হে জার্ভিস"};
+        for (String w : phrases) { int i = lower.indexOf(w); if (i >= 0) return i + w.length(); }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(spoken);
+        while (m.find()) if (isWakeToken(m.group())) return m.end();
+        return -1;
+    }
+
+    private boolean isWake(String t) { return t != null && wakeEndIndex(t) >= 0; }
+
+    private String restAfterWake(String spoken) {
+        int end = wakeEndIndex(spoken);
+        return end >= 0 ? spoken.substring(end).trim() : "";
     }
 
     private void fireWake(String command) {
@@ -160,6 +179,7 @@ public class WakeService extends Service {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { log("recognizer unavailable"); return; }
         stopRecognizer();
         listening = true;
+        lastPartial = "";
         final int gen = ++generation;
         log("start gen=" + gen);
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
@@ -171,8 +191,15 @@ public class WakeService extends Service {
             public void onEndOfSpeech() { if (gen == generation) listening = false; }
             public void onError(int e) {
                 if (gen != generation) return;
-                log("error gen=" + gen + " code=" + e);
+                log("error gen=" + gen + " code=" + e + " partial=" + lastPartial);
                 listening = false;
+                if ((e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                        && isWake(lastPartial)) {
+                    String heard = lastPartial; lastPartial = ""; pendingRest = null;
+                    log("NO_MATCH wake rescued: " + heard);
+                    fireWake(restAfterWake(heard));
+                    return;
+                }
                 long delay = (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 2000
                         : (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 500 : 1200;
                 scheduleRestart(delay);
@@ -187,6 +214,7 @@ public class WakeService extends Service {
             public void onPartialResults(Bundle b) {
                 if (gen != generation) return;
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                if (a != null && !a.isEmpty()) lastPartial = a.get(0);
                 if (a != null) for (String t : a) if (isWake(t)) {
                     String rest = restAfterWake(t);
                     if (pendingRest == null) {
