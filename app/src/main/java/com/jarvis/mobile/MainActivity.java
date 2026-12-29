@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
         "Ldm4/Greky4eQEHc5BBz0/Ciiq6G09YNHsHhO4jVoIlJ+RADnHXv07VpeLpVuNFuTGcPE24HPoaKK55PSx+f14pYtS80cDFrMMUsRJeZwPmVjtAPbB6/Wuw0jX45I4ld1jkdyEwMLkdjRRSkrbHs4/B0nA6a2v7W9jaCVVJ6PE/Ncvr3gaC5nE1lI0cR5eHqT/uk/wBaKK1h761PmPb1MHUvRdjhtUnurUzadBbPYQ/dePo0g9WPf+Vc3cWn7wbshe5AoorOOh91g52hFrqrmbcKiuQm4Adm61csrO3jgkvL/PlAFY4lbDOxHB9lHUmiitJbWPVm2kknuYVzL5TkxnccYDelVXidIlkkBUN93PU+9FFbrSx6EdLeY1JTHE6pgFuC3fHpVdjRRVpHRFCHpSfWiimWhV4UtRRRQI//2Q==";
     private LinearLayout root, messages;
     private EditText input;
-    private TextView status, wakeStatus, dashboard, sideStatus;
+    private TextView status, wakeStatus, dashboard, sideStatus, corePanel;
     private Button micButton, wakeButton;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
@@ -198,14 +198,14 @@ public class MainActivity extends Activity {
         hudRow.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.05f));
         sideStatus = new TextView(this); sideStatus.setTextColor(0xffd9ffe4); sideStatus.setTextSize(10); sideStatus.setPadding(dp(8), dp(8), dp(6), dp(8)); sideStatus.setBackground(hud(PANEL, NEON)); leftCol.addView(sideStatus);
         WaveView wave = new WaveView(this); LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(-1, dp(42)); wp.topMargin = dp(8); leftCol.addView(wave, wp);
-        TextView helpBox = new TextView(this); helpBox.setText("\u201cHow can I\nhelp you?\u201d"); helpBox.setTextColor(NEON); helpBox.setTextSize(12); helpBox.setTypeface(null, Typeface.BOLD); helpBox.setGravity(Gravity.CENTER); helpBox.setPadding(dp(6), dp(10), dp(6), dp(10)); helpBox.setBackground(hud(PANEL, NEON));
+        TextView helpBox = new TextView(this); helpBox.setText("READY TO ASSIST\nSay “Hey Jonas” to begin."); helpBox.setTextColor(NEON); helpBox.setTextSize(12); helpBox.setTypeface(null, Typeface.BOLD); helpBox.setGravity(Gravity.CENTER); helpBox.setPadding(dp(6), dp(10), dp(6), dp(10)); helpBox.setBackground(hud(PANEL, NEON));
         LinearLayout.LayoutParams hbp = new LinearLayout.LayoutParams(-1, -2); hbp.topMargin = dp(8); leftCol.addView(helpBox, hbp);
         faceView = new JarvisFaceView(this);
         hudRow.addView(faceView, new LinearLayout.LayoutParams(0, -1, 2.15f));
         LinearLayout rightCol = new LinearLayout(this); rightCol.setOrientation(LinearLayout.VERTICAL);
         hudRow.addView(rightCol, new LinearLayout.LayoutParams(0, -1, 1.05f));
-        TextView core = new TextView(this); core.setText("AI CORE v2.0\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\u2714 Voice Recognition\n\u2714 Language Processing\n\u2714 Response Engine\n\u2714 Active"); core.setTextColor(0xffd9ffe4); core.setTextSize(9); core.setPadding(dp(8), dp(8), dp(6), dp(8)); core.setBackground(hud(PANEL, NEON)); rightCol.addView(core);
-        TextView aLogo = new TextView(this); aLogo.setText("J"); aLogo.setTextColor(NEON); aLogo.setTextSize(34); aLogo.setTypeface(null, Typeface.BOLD); aLogo.setGravity(Gravity.CENTER);
+        corePanel = new TextView(this); corePanel.setTextColor(0xffd9ffe4); corePanel.setTextSize(9); corePanel.setLineSpacing(dp(3), 1f); corePanel.setPadding(dp(8), dp(8), dp(6), dp(8)); corePanel.setBackground(hud(PANEL, NEON)); rightCol.addView(corePanel);
+        TextView aLogo = new TextView(this); aLogo.setText("AI"); aLogo.setTextColor(NEON); aLogo.setTextSize(23); aLogo.setTypeface(null, Typeface.BOLD); aLogo.setGravity(Gravity.CENTER);
         GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.argb(160,4,24,12)); ring.setStroke(dp(3), NEON); aLogo.setBackground(ring);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(76), dp(76)); alp.gravity = Gravity.CENTER; alp.topMargin = dp(14); rightCol.addView(aLogo, alp);
         refreshSideStatus();
@@ -256,10 +256,19 @@ public class MainActivity extends Activity {
     private Drawable hud(int fill, int stroke) { return new HudDrawable(fill, stroke); }
     private void refreshSideStatus() {
         if (sideStatus == null) return;
-        sideStatus.setText("JONAS STATUS\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
-            + (listening ? "\u25cf " : "\uD83C\uDFA7 ") + "Listening...\n"
-            + (thinking ? "\u25cf " : "\uD83E\uDDE0 ") + "Thinking...\n"
-            + (speaking ? "\u25cf " : "\u301c ") + "Speaking...");
+        String state = speaking ? "SPEAKING" : listening ? "LISTENING" : thinking ? "THINKING" : "STANDBY";
+        sideStatus.setText("SYSTEM MONITOR\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
+            + "MIC INPUT   " + (listening ? "ACTIVE" : "IDLE") + "\n"
+            + "AI PROCESS  " + (thinking ? "ACTIVE" : "READY") + "\n"
+            + "VOICE OUT   " + (speaking ? "ACTIVE" : "IDLE") + "\n"
+            + "WAKE WORD   " + (wakeEnabled ? "ARMED" : "OFF"));
+        if (corePanel != null) {
+            corePanel.setText("JONAS CORE\n\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
+                + "\u2714 Voice Engine\n"
+                + "\u2714 Memory Store\n"
+                + (apiKey.isEmpty() ? "\u25cb Gemini: SETUP" : "\u2714 Gemini: READY") + "\n"
+                + "\u25cf " + state);
+        }
     }
     private class HudDrawable extends Drawable {
         private final int fill, stroke; private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -293,7 +302,7 @@ public class MainActivity extends Activity {
         }
     }
     private void pressAnim(View v) { v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(160).start()).start(); if (faceView != null) { faceView.setAlpha(0.72f); faceView.animate().alpha(1f).setDuration(280).start(); } }
-    private void setThinking(boolean value) { thinking = value; if (faceView != null) faceView.invalidate(); }
+    private void setThinking(boolean value) { thinking = value; if (faceView != null) faceView.invalidate(); refreshDashboard(); }
     private void refreshDashboard() {
         refreshSideStatus();
         if (dashboard == null) return;

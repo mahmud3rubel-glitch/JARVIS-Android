@@ -1,9 +1,9 @@
-# JARVIS for Android
+# JONAS AI for Android
 
-A native Android JARVIS voice assistant built by Mahmud Rubel.
+A native Android JONAS AI voice assistant built by Mahmud Rubel.
 
 ## Features
-- Hey JARVIS wake phrase while the app is open and in the foreground
+- Hey Jonas wake phrase while the app is open and in the foreground
 - Gemini AI chat with text and voice replies (Bangla/English)
 - Persistent conversation history and explicit saved-memory controls
 - Phone controls for supported actions such as flashlight and volume
@@ -13,7 +13,7 @@ A native Android JARVIS voice assistant built by Mahmud Rubel.
 
 ## Voice and privacy
 - Microphone access is requested at runtime and can be disabled with **Wake OFF**.
-- Wake phrase recognition runs only while JARVIS is open in the foreground; it does not run as a hidden or always-on background service.
+- Wake phrase recognition runs only while JONAS AI is open in the foreground; it does not run as a hidden or always-on background service.
 - Android's speech-recognition provider may require network access and can stop listening because of provider, network, or battery conditions.
 - The app does not promise emergency or safety-critical monitoring.
 
@@ -25,7 +25,7 @@ A native Android JARVIS voice assistant built by Mahmud Rubel.
 - Profile opens the Memory Manager.
 
 ## Download APK
-Go to the **Actions** tab, open the latest successful **Build JARVIS Android APK** run, and download the **JARVIS-debug-APK** artifact. Unzip it and install `app-debug.apk`.
+Go to the **Actions** tab, open the latest successful **Build JONAS AI Android APK** run, and download the **JONAS-AI-debug-APK** artifact. Unzip it and install `app-debug.apk`.
 
 You need your own Gemini API key from Google AI Studio. Never share your key.
 
