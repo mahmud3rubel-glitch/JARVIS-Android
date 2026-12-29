@@ -640,7 +640,7 @@ public class MainActivity extends Activity {
 
     private boolean forgetMemoryFact(String fact) {
         if (fact == null || fact.trim().isEmpty()) return false;
-        String target = fact.trim().replaceFirst("(?i)^(that|this)\\\\s+", "");
+        String target = fact.trim().replaceFirst("(?i)^(that|this)\\s+", "");
         try {
             JSONArray a = new JSONArray(prefs.getString("memory_facts", "[]"));
             JSONArray out = new JSONArray(); boolean removed = false;
