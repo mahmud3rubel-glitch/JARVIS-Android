@@ -51,18 +51,21 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int REQ_AUDIO = 41;
-    private static final int BG = Color.rgb(10, 7, 38);
-    private static final int PANEL = Color.rgb(33, 26, 84);
-    private static final int CYAN = Color.rgb(205, 140, 255);
+    private static final int BG = Color.rgb(5, 8, 6);
+    private static final int PANEL = Color.argb(190, 10, 26, 16);
+    private static final int CYAN = Color.rgb(0, 255, 102);
+    private static final int NEON = Color.rgb(0, 255, 102);
+    private static final int NEON_DIM = Color.rgb(0, 140, 62);
     private LinearLayout root, messages;
     private EditText input;
-    private TextView status, wakeStatus;
+    private TextView status, wakeStatus, dashboard;
     private Button micButton, wakeButton;
     private SpeechRecognizer recognizer;
     private TextToSpeech tts;
     private boolean ttsReady = false, wakeEnabled = false, awaitingCommand = false, manualListening = false;
     private boolean listening = false;
     private boolean speaking = false;
+    private boolean thinking = false;
     private JarvisFaceView faceView;
     private int listenGeneration = 0;
     private String lastAdjust = "brightness";
@@ -97,13 +100,17 @@ public class MainActivity extends Activity {
 
     private void buildUi() {
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL); root.setPadding(dp(16), dp(14), dp(16), dp(10));
-        GradientDrawable bgGrad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.rgb(16, 10, 54), Color.rgb(38, 16, 92), Color.rgb(10, 7, 38)});
+        GradientDrawable bgGrad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.rgb(2, 4, 3), Color.rgb(8, 18, 11), Color.rgb(0, 0, 0)});
         root.setBackground(bgGrad);
         setContentView(root);
         // Header like reference: centered name + subtitle
-        TextView brand = new TextView(this); brand.setText("JARVIS"); brand.setTextColor(Color.rgb(232, 170, 255)); brand.setTextSize(26); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setGravity(Gravity.CENTER); brand.setLetterSpacing(0.18f); root.addView(brand);
-        TextView sub = new TextView(this); sub.setText("PERSONAL AI CORE"); sub.setTextColor(0xffa78bdb); sub.setTextSize(9); sub.setGravity(Gravity.CENTER); sub.setLetterSpacing(0.3f); root.addView(sub);
-        status = new TextView(this); status.setText("\u25cf  ONLINE  \u2022  GEMINI CONNECTION PENDING"); status.setTextColor(0xffb9a8e8); status.setTextSize(10); status.setGravity(Gravity.CENTER); status.setPadding(0, dp(6), 0, dp(10)); root.addView(status);
+        TextView brand = new TextView(this); brand.setText("JARVIS"); brand.setTextColor(NEON); brand.setTextSize(26); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setGravity(Gravity.CENTER); brand.setLetterSpacing(0.18f); root.addView(brand);
+        TextView sub = new TextView(this); sub.setText("PERSONAL AI CORE"); sub.setTextColor(0xff7dffab); sub.setLetterSpacing(0.42f); sub.setTextSize(9); sub.setGravity(Gravity.CENTER); sub.setLetterSpacing(0.3f); root.addView(sub);
+        status = new TextView(this); status.setText("\u25cf  ONLINE  \u2022  GEMINI CONNECTION PENDING"); status.setTextColor(0xff9dffc0); status.setLetterSpacing(0.12f); status.setTextSize(10); status.setGravity(Gravity.CENTER); status.setPadding(0, dp(6), 0, dp(10)); root.addView(status);
+
+        dashboard = new TextView(this); dashboard.setTextColor(0xffc8ffd9); dashboard.setTextSize(10); dashboard.setGravity(Gravity.CENTER); dashboard.setLetterSpacing(0.08f); dashboard.setPadding(dp(8), dp(7), dp(8), dp(7)); dashboard.setBackground(round(PANEL, 14, NEON_DIM)); root.addView(dashboard);
+        refreshDashboard();
+        root.postDelayed(new Runnable() { public void run() { if (isFinishing()) return; refreshDashboard(); if (micButton != null) { float pulse = listening ? 1.10f : 1.0f + (float)(Math.sin(System.currentTimeMillis() / 420.0) * 0.035f); micButton.setScaleX(pulse); micButton.setScaleY(pulse); } root.postDelayed(this, 1000); } }, 1000);
 
         // Quick action chips: Notes / Tasks / Reminders / Wake
         LinearLayout chips = new LinearLayout(this); chips.setOrientation(LinearLayout.HORIZONTAL); root.addView(chips);
@@ -119,10 +126,10 @@ public class MainActivity extends Activity {
         wakeButton = chip("\uD83C\uDFA4 Wake OFF"); LinearLayout.LayoutParams wakeP = new LinearLayout.LayoutParams(dp(128), dp(38)); wakeP.topMargin = dp(8); wakeRow.addView(wakeButton, wakeP);
         wakeButton.setOnClickListener(v -> toggleWake());
 
-        // Cute ghost face, center
+        // Human-like neon hologram face, center
         faceView = new JarvisFaceView(this);
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(250), dp(250)); op.gravity = Gravity.CENTER; op.topMargin = dp(6); op.bottomMargin = dp(2); root.addView(faceView, op);
-        TextView tagline = new TextView(this); tagline.setText("How can I help you?"); tagline.setTextColor(0xffd9c8ff); tagline.setTextSize(13); tagline.setGravity(Gravity.CENTER); tagline.setPadding(0, 0, 0, dp(10)); root.addView(tagline);
+        TextView tagline = new TextView(this); tagline.setText("How can I help you?"); tagline.setTextColor(0xffc8ffd9); tagline.setTextSize(13); tagline.setGravity(Gravity.CENTER); tagline.setPadding(0, 0, 0, dp(10)); root.addView(tagline);
 
         // Pill buttons like reference
         LinearLayout pills = new LinearLayout(this); pills.setOrientation(LinearLayout.HORIZONTAL); root.addView(pills);
@@ -135,21 +142,21 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1); sp.topMargin = dp(8); root.addView(scroll, sp);
 
         LinearLayout inputRow = new LinearLayout(this); inputRow.setOrientation(LinearLayout.HORIZONTAL); inputRow.setGravity(Gravity.CENTER_VERTICAL); root.addView(inputRow);
-        input = new EditText(this); input.setSingleLine(false); input.setMinLines(1); input.setMaxLines(3); input.setTextColor(Color.WHITE); input.setHintTextColor(0xff9d8cc9); input.setHint("Message JARVIS..."); input.setTextSize(15); input.setPadding(dp(14), dp(10), dp(14), dp(10)); input.setBackground(round(PANEL, 22, 0xff4b3a8f)); input.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        input = new EditText(this); input.setSingleLine(false); input.setMinLines(1); input.setMaxLines(3); input.setTextColor(Color.WHITE); input.setHintTextColor(0xff6fae82); input.setHint("Message JARVIS..."); input.setTextSize(15); input.setPadding(dp(14), dp(10), dp(14), dp(10)); input.setBackground(round(PANEL, 22, NEON_DIM)); input.setImeOptions(EditorInfo.IME_ACTION_SEND);
         inputRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
         Button send = button("SEND", true); LinearLayout.LayoutParams sendP = new LinearLayout.LayoutParams(dp(74), dp(46)); sendP.setMargins(dp(6), 0, 0, 0); inputRow.addView(send, sendP); send.setOnClickListener(v -> sendTyped());
         input.setOnEditorActionListener((v, action, event) -> { if (action == EditorInfo.IME_ACTION_SEND) { sendTyped(); return true; } return false; });
 
-        wakeStatus = new TextView(this); wakeStatus.setText("Wake phrase works while this app is open and active."); wakeStatus.setTextColor(0xff8f7fc4); wakeStatus.setTextSize(10); wakeStatus.setGravity(Gravity.CENTER); wakeStatus.setPadding(0, dp(6), 0, dp(4)); root.addView(wakeStatus);
+        wakeStatus = new TextView(this); wakeStatus.setText("Wake phrase works while this app is open and active."); wakeStatus.setTextColor(0xff6fae82); wakeStatus.setTextSize(10); wakeStatus.setGravity(Gravity.CENTER); wakeStatus.setPadding(0, dp(6), 0, dp(4)); root.addView(wakeStatus);
 
         // Bottom navigation: Home / Chat / START / Commands / Profile
-        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.HORIZONTAL); nav.setGravity(Gravity.CENTER_VERTICAL); nav.setPadding(dp(4), dp(6), dp(4), dp(6)); nav.setBackground(round(Color.rgb(24, 18, 66), 22, 0xff3d2f7d)); root.addView(nav);
+        LinearLayout nav = new LinearLayout(this); nav.setOrientation(LinearLayout.HORIZONTAL); nav.setGravity(Gravity.CENTER_VERTICAL); nav.setPadding(dp(4), dp(6), dp(4), dp(6)); nav.setBackground(round(Color.argb(200, 6, 20, 11), 22, NEON_DIM)); root.addView(nav);
         Button homeNav = navButton("\uD83C\uDFE0\nHome"); nav.addView(homeNav, weight());
-        homeNav.setOnClickListener(v -> status.setText("\u25cf  ONLINE  \u2022  GEMINI READY"));
+        homeNav.setOnClickListener(v -> { pressAnim(v); status.setText("\u25cf  ONLINE  \u2022  GEMINI READY"); refreshDashboard(); });
         Button chatNav = navButton("\uD83D\uDCAC\nChat"); nav.addView(chatNav, weight());
         chatNav.setOnClickListener(v -> input.requestFocus());
-        micButton = new Button(this); micButton.setText("START"); micButton.setTextSize(13); micButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD); micButton.setAllCaps(false); micButton.setTextColor(Color.WHITE);
-        GradientDrawable startBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.rgb(236, 130, 255), Color.rgb(147, 64, 240)}); startBg.setCornerRadius(dp(32)); micButton.setBackground(startBg);
+        micButton = new Button(this); micButton.setText("START"); micButton.setTextSize(13); micButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD); micButton.setAllCaps(false); micButton.setTextColor(Color.BLACK); micButton.setLetterSpacing(0.14f);
+        GradientDrawable startBg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.rgb(120, 255, 150), Color.rgb(0, 200, 80)}); startBg.setCornerRadius(dp(32)); micButton.setBackground(startBg);
         LinearLayout.LayoutParams startP = new LinearLayout.LayoutParams(dp(78), dp(64)); startP.setMargins(dp(4), 0, dp(4), 0); nav.addView(micButton, startP);
         micButton.setOnClickListener(v -> startManualListening());
         Button cmdNav = navButton("\u2630\nCommands"); nav.addView(cmdNav, weight());
@@ -159,17 +166,33 @@ public class MainActivity extends Activity {
     }
 
     private LinearLayout.LayoutParams chipParams() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(58), 1); p.setMargins(dp(3), 0, dp(3), 0); return p; }
-    private Button chip(String label) { Button b = new Button(this); b.setText(label); b.setTextSize(11); b.setAllCaps(false); b.setTextColor(0xffe6dbff); b.setBackground(round(PANEL, 16, 0xff4b3a8f)); return b; }
-    private Button navButton(String label) { Button b = new Button(this); b.setText(label); b.setTextSize(10); b.setAllCaps(false); b.setTextColor(0xffc9b8ff); b.setBackground(round(Color.TRANSPARENT, 14, 0)); return b; }
+    private Button chip(String label) { Button b = new Button(this); b.setText(label); b.setTextSize(11); b.setAllCaps(false); b.setTextColor(0xffd9ffe4); b.setLetterSpacing(0.08f); b.setBackground(round(PANEL, 16, NEON_DIM)); return b; }
+    private Button navButton(String label) { Button b = new Button(this); b.setText(label); b.setTextSize(10); b.setAllCaps(false); b.setTextColor(0xff9dffc0); b.setLetterSpacing(0.06f); b.setBackground(round(Color.TRANSPARENT, 14, 0)); return b; }
 
     private LinearLayout.LayoutParams weight() { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, dp(46), 1); p.setMargins(dp(3), 0, dp(3), 0); return p; }
-    private Button button(String label, boolean primary) { Button b = new Button(this); b.setText(label); b.setTextSize(10); b.setAllCaps(false); b.setTextColor(primary ? Color.WHITE : 0xffe6dbff); b.setBackground(round(primary ? Color.rgb(147, 64, 240) : PANEL, 20, primary ? Color.rgb(147, 64, 240) : 0xff4b3a8f)); return b; }
+    private Button button(String label, boolean primary) { Button b = new Button(this); b.setText(label); b.setTextSize(10); b.setAllCaps(false); b.setTextColor(primary ? Color.BLACK : 0xffd9ffe4); b.setLetterSpacing(0.08f); b.setBackground(round(primary ? NEON : PANEL, 20, NEON_DIM)); return b; }
     private GradientDrawable round(int color, int radius, int stroke) { GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); if (stroke != 0) d.setStroke(dp(1), stroke); return d; }
     private int dp(int x) { return (int)(x * getResources().getDisplayMetrics().density + .5f); }
+    private void pressAnim(View v) { v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).withEndAction(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(160).start()).start(); if (faceView != null) { faceView.setAlpha(0.72f); faceView.animate().alpha(1f).setDuration(280).start(); } }
+    private void setThinking(boolean value) { thinking = value; if (faceView != null) faceView.invalidate(); }
+    private void refreshDashboard() {
+        if (dashboard == null) return;
+        try {
+            String when = new java.text.SimpleDateFormat("EEE dd MMM  •  hh:mm:ss a", Locale.ENGLISH).format(new java.util.Date());
+            Intent bat = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int level = bat == null ? -1 : bat.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+            int scale = bat == null ? 100 : bat.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+            int pct = (level >= 0 && scale > 0) ? Math.round(level * 100f / scale) : -1;
+            int st = bat == null ? -1 : bat.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1);
+            boolean charging = st == android.os.BatteryManager.BATTERY_STATUS_CHARGING || st == android.os.BatteryManager.BATTERY_STATUS_FULL;
+            String state = speaking ? "SPEAKING" : listening ? "LISTENING" : thinking ? "THINKING" : "ONLINE";
+            dashboard.setText(when + "\n🔋 " + (pct >= 0 ? pct + "%" : "--") + (charging ? " ⚡" : "") + "  •  " + android.os.Build.MODEL + "  •  ● " + state + (apiKey.isEmpty() ? "  •  API KEY NEEDED" : "  •  GEMINI READY"));
+        } catch (Exception ignored) {}
+    }
 
     private void addMessage(String who, String text) {
-        TextView label = new TextView(this); label.setText(who.equals("YOU") ? "YOU" : "JARVIS"); label.setTextColor(who.equals("YOU") ? 0xffa78bdb : CYAN); label.setTextSize(9); label.setTypeface(null, Typeface.BOLD); label.setPadding(0, dp(8), 0, dp(3)); messages.addView(label);
-        TextView body = new TextView(this); body.setText(text); body.setTextColor(0xffe4f1fa); body.setTextSize(14); body.setPadding(dp(12), dp(10), dp(12), dp(10)); body.setBackground(round(PANEL, 16, 0xff3d2f7d)); messages.addView(body);
+        TextView label = new TextView(this); label.setText(who.equals("YOU") ? "YOU" : "JARVIS"); label.setTextColor(who.equals("YOU") ? 0xff7dffab : CYAN); label.setLetterSpacing(0.18f); label.setTextSize(9); label.setTypeface(null, Typeface.BOLD); label.setPadding(0, dp(8), 0, dp(3)); messages.addView(label);
+        TextView body = new TextView(this); body.setText(text); body.setTextColor(0xffeaffef); body.setTextSize(14); body.setPadding(dp(12), dp(10), dp(12), dp(10)); body.setBackground(round(PANEL, 16, NEON_DIM)); messages.addView(body);
     }
 
     private void sendTyped() { String text = input.getText().toString().trim(); if (!text.isEmpty()) { input.setText(""); ask(text); } }
@@ -183,7 +206,7 @@ public class MainActivity extends Activity {
         }
         rememberFact(prompt, lower);
         if (lower.contains("weather") || lower.contains("আবহাওয়া") || lower.contains("তাপমাত্রা")) {
-            saveTurn("user", prompt); status.setText("◌  আবহাওয়া আনছি");
+            saveTurn("user", prompt); setThinking(true); status.setText("◌  THINKING  •  আবহাওয়া আনছি");
             worker.execute(() -> {
                 String w;
                 try {
@@ -194,20 +217,20 @@ public class MainActivity extends Activity {
                     w = "রিয়াদের আবহাওয়া: " + r.readLine(); r.close();
                 } catch (Exception e) { w = "আবহাওয়া আনতে পারলাম না, ইন্টারনেট চেক করো।"; }
                 final String result = w;
-                runOnUiThread(() -> { if (!result.startsWith("I couldn")) saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); });
+                runOnUiThread(() -> { setThinking(false); if (!result.startsWith("I couldn")) saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); });
             });
             return;
         }
         String control = phoneControl(lower, prompt);
         if (control != null) { saveTurn("user", prompt); saveTurn("model", control); addMessage("JARVIS", control); speak(control); return; }
-        saveTurn("user", prompt); status.setText(needsSearch(prompt) ? "◌  LIVE SEARCH  •  INTERNET" : "◌  THINKING  •  CONTACTING GEMINI");
-        if (apiKey.isEmpty()) { status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
+        saveTurn("user", prompt); setThinking(true); status.setText(needsSearch(prompt) ? "◌  THINKING  •  LIVE SEARCH" : "◌  THINKING  •  CONTACTING GEMINI");
+        if (apiKey.isEmpty()) { setThinking(false); status.setText("●  API KEY REQUIRED"); showApiKeyDialog(); return; }
         worker.execute(() -> {
             String answer;
             try { answer = callGemini(prompt); }
             catch (Exception e1) { if (needsSearch(prompt)) { try { answer = callGeminiNoSearch(prompt); } catch (Exception e2) { answer = "I couldn't reach Gemini: " + safeMessage(e2.getMessage()); } } else answer = "I couldn't reach Gemini: " + safeMessage(e1.getMessage()); }
             final String result = answer;
-            runOnUiThread(() -> { saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
+            runOnUiThread(() -> { setThinking(false); saveTurn("model", result); addMessage("JARVIS", result); status.setText("●  ONLINE  •  GEMINI READY"); speak(result); if (wakeEnabled && !isFinishing()) micButton.postDelayed(() -> { if (wakeEnabled && !listening) startListening(true); }, 900); });
         });
     }
 
@@ -437,8 +460,15 @@ public class MainActivity extends Activity {
             tts.setPitch(1.12f);
         } catch (Exception e) { log("pickFemaleVoice failed " + e); }
     }
-    private void speak(String text) { setSpeaking(true); if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply"); else setSpeaking(false); }
-    private void setSpeaking(boolean value) { speaking = value; if (faceView != null) faceView.invalidate(); }
+    private void speak(String text) {
+        setThinking(false); setSpeaking(true); status.setText("◉  SPEAKING");
+        if (!ttsReady || tts == null) { setSpeaking(false); if (wakeEnabled && !listening) scheduleRestart(600, awaitingCommand ? false : true); return; }
+        int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis_reply_" + System.currentTimeMillis());
+        if (r == TextToSpeech.ERROR) { setSpeaking(false); if (wakeEnabled && !listening) scheduleRestart(600, awaitingCommand ? false : true); return; }
+        long watchdogMs = Math.min(60000, 4000 + text.length() * 180L);
+        micButton.postDelayed(() -> { if (speaking && (tts == null || !tts.isSpeaking())) { log("tts watchdog cleared stuck speaking"); setSpeaking(false); status.setText("●  ONLINE  •  GEMINI READY"); if (wakeEnabled && !listening) scheduleRestart(400, awaitingCommand ? false : true); } }, watchdogMs);
+    }
+    private void setSpeaking(boolean value) { speaking = value; if (faceView != null) faceView.invalidate(); refreshDashboard(); }
     private boolean needsSearch(String prompt) {
         String lp = prompt.toLowerCase(Locale.ROOT);
         String[] triggers = {"news","weather","search","latest","current","today","price","score","live","খবর","আবহাওয়া","আজ","খুঁজে","সার্চ","দাম","স্কোর","লাইভ","সর্বশেষ","ফলাফল","রেট","ডলার","রিয়াল","টাকার মান","খেলার","ম্যাচ","নির্বাচন","ভিসা","ফ্লাইট","google কর","ইন্টারনেটে দেখ"};
@@ -465,74 +495,130 @@ public class MainActivity extends Activity {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         JarvisFaceView(Context context) {
             super(context);
-            postDelayed(new Runnable() { public void run() { invalidate(); postDelayed(this, 80); } }, 80);
+            postDelayed(new Runnable() { public void run() { invalidate(); postDelayed(this, 60); } }, 60);
+        }
+        private void line(Canvas c, float x1, float y1, float x2, float y2, int color, float width) {
+            paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(color); paint.setStrokeWidth(width); c.drawLine(x1, y1, x2, y2, paint);
+        }
+        private void dot(Canvas c, float x, float y, float r, int color) {
+            paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(color); c.drawCircle(x, y, r, paint);
         }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             long now = System.currentTimeMillis();
-            float w = getWidth(), h = getHeight();
-            float cx = w / 2f;
-            float bob = (float)(Math.sin(now / 600.0) * dp(5));
-            float top = h * 0.08f + bob, bottom = h * 0.88f + bob;
-            float left = w * 0.14f, right = w * 0.86f;
-            // soft glow behind ghost
+            float w = getWidth(), h = getHeight(), cx = w / 2f, cy = h * 0.50f;
+            float rx = w * 0.30f, ry = h * 0.40f;
+            int glow = speaking ? 0x5500ff66 : listening ? 0x4400ffaa : thinking ? 0x33aaff00 : 0x2200ff66;
+            // outer state rings: listening expands, thinking rotates, speaking pulses
+            paint.setShader(null); paint.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < 3; i++) {
+                float phase = ((now / (listening ? 9f : 22f)) + i * 28) % 84;
+                float rr = rx + dp(14) + (listening ? phase * 0.55f : dp(8) * i + (float)(Math.sin(now / 500.0 + i) * dp(3)));
+                paint.setColor(glow); paint.setStrokeWidth(dp(listening ? 2 : 1));
+                canvas.drawCircle(cx, cy, rr, paint);
+            }
+            if (thinking) {
+                paint.setColor(NEON); paint.setStrokeWidth(dp(3)); paint.setStrokeCap(Paint.Cap.ROUND);
+                float start = (now / 4f) % 360;
+                canvas.drawArc(new RectF(cx - rx - dp(24), cy - rx - dp(24), cx + rx + dp(24), cy + rx + dp(24)), start, 95, false, paint);
+                for (int i = 0; i < 3; i++) dot(canvas, cx + (i - 1) * dp(18), cy + ry + dp(24) + (float)(Math.abs(Math.sin(now / 220.0 + i)) * dp(5)), dp(3), NEON);
+            }
+            // hologram head fill + outline (human-like: forehead, cheeks, jaw, chin)
+            Path head = new Path();
+            head.moveTo(cx - rx * 0.72f, cy - ry * 0.72f);
+            head.cubicTo(cx - rx * 0.45f, cy - ry * 1.02f, cx + rx * 0.45f, cy - ry * 1.02f, cx + rx * 0.72f, cy - ry * 0.72f);
+            head.cubicTo(cx + rx * 0.96f, cy - ry * 0.28f, cx + rx * 0.88f, cy + ry * 0.28f, cx + rx * 0.62f, cy + ry * 0.68f);
+            head.cubicTo(cx + rx * 0.38f, cy + ry * 0.98f, cx - rx * 0.38f, cy + ry * 0.98f, cx - rx * 0.62f, cy + ry * 0.68f);
+            head.cubicTo(cx - rx * 0.88f, cy + ry * 0.28f, cx - rx * 0.96f, cy - ry * 0.28f, cx - rx * 0.72f, cy - ry * 0.72f);
+            head.close();
             paint.setStyle(Paint.Style.FILL);
-            paint.setShader(new LinearGradient(0, top, 0, bottom, new int[]{0x55c084fc, 0x007c3aed}, null, Shader.TileMode.CLAMP));
-            canvas.drawOval(new RectF(left - dp(18), top - dp(10), right + dp(18), bottom + dp(14)), paint);
-            // ghost body: round dome, wavy bottom, white -> purple gradient
-            Path ghost = new Path();
-            ghost.moveTo(left, bottom - dp(26));
-            ghost.cubicTo(left, top + (bottom - top) * 0.32f, left + (right - left) * 0.18f, top, cx, top);
-            ghost.cubicTo(right - (right - left) * 0.18f, top, right, top + (bottom - top) * 0.32f, right, bottom - dp(26));
-            int waves = 4;
-            float waveW = (right - left) / waves;
-            for (int i = 0; i < waves; i++) {
-                float x1 = right - waveW * i, x2 = right - waveW * (i + 1);
-                ghost.quadTo((x1 + x2) / 2f, bottom + dp(16), x2, bottom - dp(26));
+            paint.setShader(new LinearGradient(0, cy - ry, 0, cy + ry, new int[]{0x2e00ff66, 0x0d00ff66, 0x2600cc55}, null, Shader.TileMode.CLAMP));
+            canvas.drawPath(head, paint);
+            paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(2)); paint.setColor(NEON);
+            canvas.drawPath(head, paint);
+            // ears + neck/shoulders hint
+            paint.setStrokeWidth(dp(1)); paint.setColor(0xaa00ff66);
+            canvas.drawArc(new RectF(cx - rx - dp(10), cy - dp(16), cx - rx + dp(8), cy + dp(20)), 90, 180, false, paint);
+            canvas.drawArc(new RectF(cx + rx - dp(8), cy - dp(16), cx + rx + dp(10), cy + dp(20)), -90, 180, false, paint);
+            line(canvas, cx - dp(22), cy + ry * 0.96f, cx - dp(30), cy + ry + dp(18), 0x8800ff66, dp(1));
+            line(canvas, cx + dp(22), cy + ry * 0.96f, cx + dp(30), cy + ry + dp(18), 0x8800ff66, dp(1));
+            // circuit traces on forehead / cheeks
+            float[][] traces = {{-0.55f,-0.72f,-0.30f,-0.72f},{-0.30f,-0.72f,-0.30f,-0.55f},{0.55f,-0.72f,0.30f,-0.72f},{0.30f,-0.72f,0.30f,-0.55f},{-0.78f,0.05f,-0.58f,0.05f},{-0.58f,0.05f,-0.58f,0.28f},{0.78f,0.05f,0.58f,0.05f},{0.58f,0.05f,0.58f,0.28f},{0f,-0.92f,0f,-0.68f}};
+            for (float[] t : traces) line(canvas, cx + t[0] * rx, cy + t[1] * ry, cx + t[2] * rx, cy + t[3] * ry, 0x6600ff66, dp(1));
+            dot(canvas, cx, cy - ry * 0.68f, dp(3), NEON);
+            dot(canvas, cx - rx * 0.58f, cy + ry * 0.28f, dp(2), NEON);
+            dot(canvas, cx + rx * 0.58f, cy + ry * 0.28f, dp(2), NEON);
+            // brows (raise while listening, knit while thinking)
+            float browY = cy - ry * 0.34f + (listening ? -dp(3) : thinking ? dp(2) : 0);
+            float eyeDx = rx * 0.38f, eyeY = cy - ry * 0.16f;
+            line(canvas, cx - eyeDx - dp(20), browY + (thinking ? dp(3) : 0), cx - eyeDx + dp(20), browY - (thinking ? dp(2) : dp(1)), NEON, dp(3));
+            line(canvas, cx + eyeDx - dp(20), browY - (thinking ? dp(2) : dp(1)), cx + eyeDx + dp(20), browY + (thinking ? dp(3) : 0), NEON, dp(3));
+            // eyes: almond outline, moving pupils, blink
+            boolean blink = (now % 3200) < 140;
+            float lookX = (float)(Math.sin(now / 1400.0) * dp(6));
+            float lookY = (float)(Math.sin(now / 1900.0 + 1.2) * dp(3)) + (thinking ? -dp(3) : 0);
+            for (int side = -1; side <= 1; side += 2) {
+                float ex = cx + side * eyeDx;
+                if (blink) {
+                    line(canvas, ex - dp(19), eyeY, ex + dp(19), eyeY, NEON, dp(3));
+                } else {
+                    paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setColor(NEON); paint.setStrokeWidth(dp(2));
+                    Path eye = new Path();
+                    eye.moveTo(ex - dp(21), eyeY);
+                    eye.quadTo(ex, eyeY - dp(15), ex + dp(21), eyeY);
+                    eye.quadTo(ex, eyeY + dp(13), ex - dp(21), eyeY);
+                    canvas.drawPath(eye, paint);
+                    paint.setStyle(Paint.Style.FILL); paint.setColor(0x3300ff66);
+                    canvas.drawCircle(ex + lookX, eyeY + lookY, dp(10), paint);
+                    dot(canvas, ex + lookX, eyeY + lookY, dp(5), NEON);
+                    dot(canvas, ex + lookX + dp(2), eyeY + lookY - dp(2), dp(2), Color.WHITE);
+                }
             }
-            ghost.close();
-            paint.setShader(new LinearGradient(0, top, 0, bottom, new int[]{Color.WHITE, Color.rgb(233, 213, 255), Color.rgb(168, 85, 247)}, null, Shader.TileMode.CLAMP));
-            canvas.drawPath(ghost, paint);
-            paint.setShader(null);
-            // cheeks
-            paint.setColor(0x66f9a8d4);
-            canvas.drawOval(new RectF(cx - dp(62), top + (bottom - top) * 0.52f, cx - dp(34), top + (bottom - top) * 0.52f + dp(16)), paint);
-            canvas.drawOval(new RectF(cx + dp(34), top + (bottom - top) * 0.52f, cx + dp(62), top + (bottom - top) * 0.52f + dp(16)), paint);
-            // eyes: big cute, blink periodically; happy closed arcs while speaking sometimes
-            float eyeY = top + (bottom - top) * 0.44f, eyeDx = dp(34);
-            boolean blink = (now % 3400) < 150;
-            paint.setColor(Color.rgb(46, 16, 101));
-            if (blink) {
-                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(4)); paint.setStrokeCap(Paint.Cap.ROUND);
-                canvas.drawArc(new RectF(cx - eyeDx - dp(13), eyeY - dp(10), cx - eyeDx + dp(13), eyeY + dp(12)), 15, 150, false, paint);
-                canvas.drawArc(new RectF(cx + eyeDx - dp(13), eyeY - dp(10), cx + eyeDx + dp(13), eyeY + dp(12)), 15, 150, false, paint);
-                paint.setStyle(Paint.Style.FILL);
-            } else {
-                canvas.drawOval(new RectF(cx - eyeDx - dp(11), eyeY - dp(15), cx - eyeDx + dp(11), eyeY + dp(15)), paint);
-                canvas.drawOval(new RectF(cx + eyeDx - dp(11), eyeY - dp(15), cx + eyeDx + dp(11), eyeY + dp(15)), paint);
-                paint.setColor(Color.WHITE);
-                canvas.drawCircle(cx - eyeDx - dp(4), eyeY - dp(6), dp(4), paint);
-                canvas.drawCircle(cx + eyeDx - dp(4), eyeY - dp(6), dp(4), paint);
-                canvas.drawCircle(cx - eyeDx + dp(4), eyeY + dp(5), dp(2), paint);
-                canvas.drawCircle(cx + eyeDx + dp(4), eyeY + dp(5), dp(2), paint);
-            }
-            // mouth: small smile idle, opens/closes while speaking
-            float mouthY = top + (bottom - top) * 0.60f;
-            paint.setColor(Color.rgb(76, 29, 149));
+            // nose
+            Path nose = new Path();
+            nose.moveTo(cx + dp(2), cy - ry * 0.08f);
+            nose.lineTo(cx - dp(7), cy + ry * 0.20f);
+            nose.quadTo(cx, cy + ry * 0.27f, cx + dp(9), cy + ry * 0.21f);
+            paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setColor(0xcc00ff66); paint.setStrokeWidth(dp(2)); paint.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawPath(nose, paint);
+            // lips / lip-sync
+            float mouthY = cy + ry * 0.48f;
             if (speaking) {
-                float open = dp(5) + (float)(Math.abs(Math.sin(now / 110.0)) * dp(13));
-                canvas.drawOval(new RectF(cx - dp(13), mouthY - open / 2f, cx + dp(13), mouthY + open), paint);
+                float open = dp(4) + (float)(Math.abs(Math.sin(now / 95.0)) * dp(13) + Math.abs(Math.sin(now / 47.0)) * dp(4));
+                paint.setStyle(Paint.Style.FILL); paint.setColor(0x88002211);
+                canvas.drawOval(new RectF(cx - dp(24), mouthY - open * 0.45f, cx + dp(24), mouthY + open), paint);
+                paint.setStyle(Paint.Style.STROKE); paint.setColor(NEON); paint.setStrokeWidth(dp(2));
+                canvas.drawOval(new RectF(cx - dp(24), mouthY - open * 0.45f, cx + dp(24), mouthY + open), paint);
+                // speaking waveform under chin
+                for (int i = -4; i <= 4; i++) {
+                    float bh = dp(4) + (float)(Math.abs(Math.sin(now / 120.0 + i * 0.9)) * dp(14));
+                    line(canvas, cx + i * dp(11), cy + ry + dp(26) - bh / 2f, cx + i * dp(11), cy + ry + dp(26) + bh / 2f, NEON, dp(3));
+                }
             } else {
-                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(dp(4)); paint.setStrokeCap(Paint.Cap.ROUND);
-                canvas.drawArc(new RectF(cx - dp(15), mouthY - dp(14), cx + dp(15), mouthY + dp(10)), 20, 140, false, paint);
-                paint.setStyle(Paint.Style.FILL);
+                Path lips = new Path();
+                lips.moveTo(cx - dp(26), mouthY);
+                lips.quadTo(cx - dp(10), mouthY - dp(7), cx, mouthY - dp(2));
+                lips.quadTo(cx + dp(10), mouthY - dp(7), cx + dp(26), mouthY);
+                lips.quadTo(cx, mouthY + dp(11), cx - dp(26), mouthY);
+                paint.setShader(null); paint.setStyle(Paint.Style.STROKE); paint.setColor(NEON); paint.setStrokeWidth(dp(2));
+                canvas.drawPath(lips, paint);
             }
+            // state label inside face view bottom
+            paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(0xff9dffc0);
+            paint.setTextSize(dp(10)); paint.setTextAlign(Paint.Align.CENTER); paint.setLetterSpacing(0.25f);
+            canvas.drawText(speaking ? "SPEAKING" : listening ? "LISTENING" : thinking ? "THINKING" : "ONLINE", cx, h - dp(4), paint);
+            paint.setLetterSpacing(0f);
         }
     }
     private void showApiKeyDialog() {
-        EditText field = new EditText(this); field.setSingleLine(true); field.setHint("Gemini API key"); field.setInputType( android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); field.setText(apiKey);
-        LinearLayout box = new LinearLayout(this); box.setPadding(dp(20), dp(8), dp(20), 0); box.addView(field);
-        new AlertDialog.Builder(this).setTitle("Connect Gemini").setMessage("Enter a Gemini API key from Google AI Studio. The key is stored only in this app's private preferences. Never share it.").setView(box).setNegativeButton("CANCEL", null).setPositiveButton("SAVE", (d, w) -> { apiKey = field.getText().toString().trim(); prefs.edit().putString("gemini_key", apiKey).apply(); status.setText(apiKey.isEmpty() ? "●  API KEY REQUIRED" : "●  ONLINE  •  GEMINI READY"); }).show();
+        EditText field = new EditText(this); field.setSingleLine(true); field.setHint("Gemini API key"); field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); field.setText(apiKey);
+        TextView info = new TextView(this); info.setText((apiKey.isEmpty() ? "● API key: not set" : "● API key: saved (hidden)") + "\nFemale Bangla voice: ON\nWake word: " + (wakeEnabled ? "ON" : "OFF") + "\nMemory facts: " + factsText().split("\n").length + " saved\n\nKey is stored only in this app's private preferences. Never share it."); info.setTextSize(13); info.setPadding(0, dp(6), 0, dp(10));
+        LinearLayout box = new LinearLayout(this); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(20), dp(8), dp(20), 0); box.addView(info); box.addView(field);
+        new AlertDialog.Builder(this).setTitle("Profile / Settings").setView(box)
+            .setNegativeButton("CANCEL", null)
+            .setNeutralButton("CLEAR KEY", (d, w) -> { apiKey = ""; prefs.edit().remove("gemini_key").apply(); status.setText("●  API KEY REQUIRED"); refreshDashboard(); })
+            .setPositiveButton("SAVE KEY", (d, w) -> { apiKey = field.getText().toString().trim(); prefs.edit().putString("gemini_key", apiKey).apply(); status.setText(apiKey.isEmpty() ? "●  API KEY REQUIRED" : "●  ONLINE  •  GEMINI READY"); refreshDashboard(); }).show();
     }
 
     private boolean audioGranted() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
@@ -554,8 +640,8 @@ public class MainActivity extends Activity {
         log("start gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { listening = true; micButton.setText("● LISTENING"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
-            public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { listening = false; }
+            public void onReadyForSpeech(Bundle p) { listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("● LISTENING"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
+            public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { listening = false; if (faceView != null) faceView.invalidate(); }
             public void onError(int e) {
                 if (gen != listenGeneration) { log("error stale gen=" + gen + " code=" + e); return; }
                 log("error gen=" + gen + " code=" + e + " wakeMode=" + wakeMode);
