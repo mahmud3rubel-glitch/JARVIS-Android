@@ -671,7 +671,7 @@ public class MainActivity extends Activity {
             // thoughtful tilt while thinking, alert stillness while listening.
             float bob, tilt, faceScale;
             if (speaking) {
-                bob = (float)(Math.sin(now / 180.0) * dp(3.5));
+                bob = (float)(Math.sin(now / 180.0) * dp(4));
                 tilt = (float)(Math.sin(now / 520.0) * 2.0);
                 faceScale = 1.012f + 0.010f * (float) Math.abs(Math.sin(now / 110.0));
             } else if (thinking) {
@@ -679,7 +679,7 @@ public class MainActivity extends Activity {
                 tilt = 2.2f + (float)(Math.sin(now / 900.0) * 1.2);
                 faceScale = 1.0f + 0.006f * (float) Math.sin(now / 700.0);
             } else if (listening) {
-                bob = (float)(Math.sin(now / 500.0) * dp(1.5));
+                bob = (float)(Math.sin(now / 500.0) * dp(2));
                 tilt = -1.4f + (float)(Math.sin(now / 800.0) * 0.8);
                 faceScale = 1.008f + 0.005f * (float) Math.sin(now / 400.0);
             } else {
