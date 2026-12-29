@@ -623,8 +623,10 @@ public class MainActivity extends Activity {
             String fact = prompt.trim(); if (fact.length() > 160) fact = fact.substring(0, 160);
             for (int i = 0; i < a.length(); i++) if (a.optString(i).equals(fact)) return;
             a.put(fact); while (a.length() > 40) a.remove(0);
-            prefs.edit().putString("memory_facts", a.toString()).apply();
-        } catch (Exception ignored) {}
+            if (!prefs.edit().putString("memory_facts", a.toString()).commit()) {
+                android.util.Log.e("JARVIS_MEMORY", "Could not persist automatically detected memory fact");
+            }
+        } catch (Exception e) { android.util.Log.e("JARVIS_MEMORY", "Automatic memory save failed", e); }
     }
 
     private boolean saveMemoryFact(String fact) {
@@ -634,8 +636,8 @@ public class MainActivity extends Activity {
             JSONArray a = new JSONArray(prefs.getString("memory_facts", "[]"));
             for (int i = 0; i < a.length(); i++) if (a.optString(i).equalsIgnoreCase(fact)) return true;
             a.put(fact); while (a.length() > 40) a.remove(0);
-            prefs.edit().putString("memory_facts", a.toString()).apply(); return true;
-        } catch (Exception e) { return false; }
+            return prefs.edit().putString("memory_facts", a.toString()).commit();
+        } catch (Exception e) { android.util.Log.e("JARVIS_MEMORY", "Explicit memory save failed", e); return false; }
     }
 
     private boolean forgetMemoryFact(String fact) {
@@ -649,9 +651,11 @@ public class MainActivity extends Activity {
                 if (saved.equalsIgnoreCase(target) || saved.toLowerCase(Locale.ROOT).contains(target.toLowerCase(Locale.ROOT))) removed = true;
                 else out.put(saved);
             }
-            if (removed) prefs.edit().putString("memory_facts", out.toString()).apply();
-            return removed;
-        } catch (Exception e) { return false; }
+            if (!removed) return false;
+            boolean persisted = prefs.edit().putString("memory_facts", out.toString()).commit();
+            if (!persisted) android.util.Log.e("JARVIS_MEMORY", "Could not persist memory deletion");
+            return persisted;
+        } catch (Exception e) { android.util.Log.e("JARVIS_MEMORY", "Memory deletion failed", e); return false; }
     }
 
     private void showMemoryDialog() {
