@@ -884,8 +884,8 @@ public class MainActivity extends Activity {
         log("start gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
-            public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { listening = false; if (faceView != null) faceView.invalidate(); }
+            public void onReadyForSpeech(Bundle p) { if (gen != listenGeneration) return; listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JARVIS" : "◉  LISTENING"); }
+            public void onBeginningOfSpeech() {} public void onRmsChanged(float r) {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() { if (gen != listenGeneration) return; listening = false; if (faceView != null) faceView.invalidate(); }
             public void onError(int e) {
                 if (gen != listenGeneration) { log("error stale gen=" + gen + " code=" + e); return; }
                 log("error gen=" + gen + " code=" + e + " wakeMode=" + wakeMode);
@@ -899,8 +899,9 @@ public class MainActivity extends Activity {
                     scheduleRestart(delay, awaitingCommand ? false : true);
                 }
             }
-            public void onResults(Bundle b) { handleSpeech(b, wakeMode); }
+            public void onResults(Bundle b) { if (gen != listenGeneration) { log("results stale gen=" + gen); return; } handleSpeech(b, wakeMode); }
             public void onPartialResults(Bundle b) {
+                if (gen != listenGeneration) return;
                 if (wakeMode && !awaitingCommand) {
                     ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
