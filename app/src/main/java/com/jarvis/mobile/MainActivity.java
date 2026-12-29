@@ -563,7 +563,7 @@ public class MainActivity extends Activity {
     private void saveTurn(String role, String text) {
         try { JSONArray a = new JSONArray(prefs.getString("memory_history", "[]")); a.put(new JSONObject().put("role", role).put("text", text));
             while (a.length() > 120) a.remove(0);
-            prefs.edit().putString("memory_history", a.toString()).apply();
+            if (!prefs.edit().putString("memory_history", a.toString()).commit()) android.util.Log.e("JARVIS_MEMORY", "Could not persist conversation history");
         } catch (Exception ignored) {}
     }
     private void loadMemory() {
@@ -672,13 +672,13 @@ public class MainActivity extends Activity {
                     new AlertDialog.Builder(this).setTitle("Clear saved facts?")
                         .setMessage("This removes saved facts only. Chat history stays.")
                         .setNegativeButton("CANCEL", null)
-                        .setPositiveButton("CLEAR", (d, w) -> { prefs.edit().remove("memory_facts").apply(); Toast.makeText(this, "Saved facts cleared", Toast.LENGTH_SHORT).show(); })
+                        .setPositiveButton("CLEAR", (d, w) -> { if (prefs.edit().remove("memory_facts").commit()) Toast.makeText(this, "Saved facts cleared", Toast.LENGTH_SHORT).show(); else Toast.makeText(this, "Could not clear saved facts", Toast.LENGTH_LONG).show(); })
                         .show();
                 } else if (which == 2) {
                     new AlertDialog.Builder(this).setTitle("Clear chat history?")
                         .setMessage("This removes conversation history only. Saved facts stay.")
                         .setNegativeButton("CANCEL", null)
-                        .setPositiveButton("CLEAR", (d, w) -> { prefs.edit().remove("memory_history").apply(); messages.removeAllViews(); Toast.makeText(this, "Chat history cleared", Toast.LENGTH_SHORT).show(); })
+                        .setPositiveButton("CLEAR", (d, w) -> { if (prefs.edit().remove("memory_history").commit()) { messages.removeAllViews(); Toast.makeText(this, "Chat history cleared", Toast.LENGTH_SHORT).show(); } else Toast.makeText(this, "Could not clear chat history", Toast.LENGTH_LONG).show(); })
                         .show();
                 } else if (which == 3) showApiKeyDialog();
             }).setNegativeButton("CLOSE", null).show();
