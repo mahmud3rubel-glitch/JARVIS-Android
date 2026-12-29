@@ -375,20 +375,62 @@ public class MainActivity extends Activity {
     private String callGeminiNoSearch(String prompt) throws Exception { return callGemini(prompt, false); }
     private String callGemini(String prompt, boolean allowSearch) throws Exception {
         URL url = new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent");
-        HttpURLConnection c = (HttpURLConnection) url.openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(30000); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        c.setRequestProperty("x-goog-api-key", apiKey);
-        JSONArray contents = loadHistoryArray();
-        String facts = factsText();
-        JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with long-term memory. Known facts about the user: " + (facts.isEmpty() ? "(none yet)" : facts.replace("\n", "; ")) + ". Use these naturally, never invent facts, and update your understanding when the user corrects something. Remember name, preferences, family, work and plans from the conversation. Be concise, friendly, and clear. Greet with আসসালামু আলাইকুম or হ্যালো, never নমস্কার. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. When live search results are used, mention the date or source briefly. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
-        JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
-        if (allowSearch && needsSearch(prompt)) {
-            body.put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
+        HttpURLConnection c = (HttpURLConnection) url.openConnection();
+        try {
+            c.setRequestMethod("POST");
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setDoOutput(true);
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("x-goog-api-key", apiKey);
+
+            JSONArray contents = loadHistoryArray();
+            String facts = factsText();
+            JSONObject sysPart = new JSONObject().put("text", "You are JARVIS, a helpful Android voice assistant with long-term memory. Known facts about the user: " + (facts.isEmpty() ? "(none yet)" : facts.replace("\n", "; ")) + ". Use these naturally, never invent facts, and update your understanding when the user corrects something. Remember name, preferences, family, work and plans from the conversation. Be concise, friendly, and clear. Greet with আসসালামু আলাইকুম or হ্যালো, never নমস্কার. Always reply in Bangla (Bengali script), friendly and natural, unless the user clearly asks for English. When live search results are used, mention the date or source briefly. You cannot directly control protected phone settings or silently perform actions. Give safe Android steps when needed.");
+            JSONObject body = new JSONObject().put("system_instruction", new JSONObject().put("parts", new JSONArray().put(sysPart))).put("contents", contents);
+            if (allowSearch && needsSearch(prompt)) {
+                body.put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())));
+            }
+            try (OutputStream os = c.getOutputStream()) {
+                os.write(body.toString().getBytes(StandardCharsets.UTF_8));
+            }
+
+            int code = c.getResponseCode();
+            StringBuilder out = new StringBuilder();
+            java.io.InputStream stream = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+            if (stream != null) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) out.append(line);
+                }
+            }
+            JSONObject response = new JSONObject(out.toString());
+            if (code < 200 || code >= 300) {
+                throw new Exception(response.optJSONObject("error") != null
+                    ? response.getJSONObject("error").optString("message", "HTTP " + code)
+                    : "HTTP " + code);
+            }
+            JSONArray candidates = response.optJSONArray("candidates");
+            if (candidates == null || candidates.length() == 0) {
+                throw new Exception("Gemini returned no response candidates.");
+            }
+            JSONObject content = candidates.getJSONObject(0).optJSONObject("content");
+            JSONArray parts = content == null ? null : content.optJSONArray("parts");
+            StringBuilder answer = new StringBuilder();
+            if (parts != null) {
+                for (int i = 0; i < parts.length(); i++) {
+                    String partText = parts.optJSONObject(i) == null ? "" : parts.optJSONObject(i).optString("text", "");
+                    if (!partText.trim().isEmpty()) {
+                        if (answer.length() > 0) answer.append("\n");
+                        answer.append(partText.trim());
+                    }
+                }
+            }
+            if (answer.length() == 0) throw new Exception("Gemini returned an empty text response.");
+            return answer.toString().trim();
+        } finally {
+            c.disconnect();
         }
-        try (OutputStream os = c.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = c.getResponseCode(); BufferedReader r = new BufferedReader(new InputStreamReader(code >= 200 && code < 300 ? c.getInputStream() : c.getErrorStream(), StandardCharsets.UTF_8)); StringBuilder out = new StringBuilder(); String line; while ((line = r.readLine()) != null) out.append(line);
-        JSONObject response = new JSONObject(out.toString());
-        if (code < 200 || code >= 300) throw new Exception(response.optJSONObject("error") != null ? response.getJSONObject("error").optString("message", "HTTP " + code) : "HTTP " + code);
-        JSONArray candidates = response.getJSONArray("candidates"); return candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).optString("text", "I received an empty response.").trim();
     }
 
 
