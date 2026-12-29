@@ -143,6 +143,10 @@ public class MainActivity extends Activity {
     private String lastHeard = "-", lastError = "-", lastEvent = "init";
     private String lastPartial = "";
     private long lastRecognizerEventAt = 0, sessionStartedAt = 0;
+    private float lastRms = -99f, maxRms = -99f;
+    private long lastRmsDebugAt = 0;
+    private int partialExecutedGen = -1;
+    private boolean onDeviceBnSupported = false;
     private void log(String msg) { android.util.Log.d("JARVIS_WAKE", System.currentTimeMillis() + " " + msg); }
     private boolean voiceLoopEnabled() { return wakeEnabled || bgWakeEnabled || awaitingCommand; }
     private void debug(String event) {
@@ -152,6 +156,7 @@ public class MainActivity extends Activity {
         debugStatus.setText("DEBUG gen=" + listenGeneration + " listen=" + listening + " speak=" + speaking
                 + " await=" + awaitingCommand + " wake=" + wakeEnabled + " bg=" + bgWakeEnabled
                 + " resumed=" + activityResumed + " tts=" + ttsReady
+                + " rms=" + String.format(Locale.ROOT, "%.1f/%.1f", lastRms, maxRms)
                 + "\nheard: " + heard + "\nerror: " + lastError + " | " + event);
     }
     private String errorName(int e) {
@@ -176,15 +181,15 @@ public class MainActivity extends Activity {
             if (!voiceLoopEnabled()) { debug("restart dropped: voice loop off"); return; }
             // Never drop the restart just because the activity is mid-transition
             // (background-wake open / full-screen intent): retry until resumed.
-            if (!activityResumed) { debug("restart waiting: activity not resumed"); scheduleRestart(700, wakeMode); return; }
+            if (!activityResumed) { debug("restart waiting: activity not resumed"); scheduleRestart(150, wakeMode); return; }
             if (listening) {
                 long now = System.currentTimeMillis();
                 if (now - sessionStartedAt > 8000 && now - lastRecognizerEventAt > 8000) {
                     lastError = "stale listening session forced restart"; debug("stale session, forcing restart");
                     stopListening();
-                } else { debug("restart waiting: already listening"); scheduleRestart(700, wakeMode); return; }
+                } else { debug("restart waiting: already listening"); scheduleRestart(150, wakeMode); return; }
             }
-            if (speaking || (tts != null && ttsReady && tts.isSpeaking())) { debug("restart deferred: TTS speaking"); scheduleRestart(500, wakeMode); return; }
+            if (speaking || (tts != null && ttsReady && tts.isSpeaking())) { debug("restart deferred: TTS speaking"); scheduleRestart(200, wakeMode); return; }
             boolean mode = wakeMode;
             if (awaitingCommand) {
                 if (System.currentTimeMillis() > commandDeadline) { awaitingCommand = false; status.setText("◉  LISTENING FOR HEY JONAS"); mode = true; }
@@ -199,7 +204,8 @@ public class MainActivity extends Activity {
         wakeEnabled = true; // command loop must run even if only BG wake was on
         if (wakeButton != null) wakeButton.setText("\uD83C\uDFA4 Wake ON");
         lastPartial = "";
-        commandDeadline = System.currentTimeMillis() + 30000;
+        commandDeadline = System.currentTimeMillis() + 60000;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         status.setText("◉  YES? SPEAK YOUR COMMAND");
         debug("beginCommandCapture");
     }
@@ -224,6 +230,7 @@ public class MainActivity extends Activity {
         addMessage("JONAS", "Systems online. Good to see you. Configure your Gemini API key to begin.");
         if (apiKey.isEmpty()) showApiKeyDialog();
         handleWakeIntent(getIntent());
+        checkOnDeviceSupport();
     }
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); handleWakeIntent(intent); }
 
@@ -1048,7 +1055,7 @@ public class MainActivity extends Activity {
         if (!id.equals(currentUtteranceId)) { debug("tts callback old utterance ignored"); return; }
         setSpeaking(false);
         debug("afterTts awaiting=" + awaitingCommand);
-        if (voiceLoopEnabled()) { if (listening) stopListening(); scheduleRestart(450, awaitingCommand ? false : true); }
+        if (voiceLoopEnabled()) { if (listening) stopListening(); scheduleRestart(150, awaitingCommand ? false : true); }
     }
     private void ttsWatchdog(String uid, long startedAt) {
         micButton.postDelayed(() -> {
@@ -1067,14 +1074,14 @@ public class MainActivity extends Activity {
             // Cold start from background wake: TTS engine may still be initialising.
             if (retry < 8) { debug("tts not ready, retry " + retry); micButton.postDelayed(() -> speak(text, retry + 1), 700); return; }
             lastError = "TTS never became ready"; setSpeaking(false);
-            if (voiceLoopEnabled()) scheduleRestart(600, awaitingCommand ? false : true); return;
+            if (voiceLoopEnabled()) scheduleRestart(200, awaitingCommand ? false : true); return;
         }
         stopListening();
         currentUtteranceId = "jonas_reply_" + System.currentTimeMillis();
         final String uid = currentUtteranceId;
         int r = tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, uid);
         debug("speak uid=" + uid + " result=" + r);
-        if (r == TextToSpeech.ERROR) { lastError = "tts.speak ERROR"; setSpeaking(false); if (voiceLoopEnabled()) scheduleRestart(600, awaitingCommand ? false : true); return; }
+        if (r == TextToSpeech.ERROR) { lastError = "tts.speak ERROR"; setSpeaking(false); if (voiceLoopEnabled()) scheduleRestart(200, awaitingCommand ? false : true); return; }
         ttsWatchdog(uid, System.currentTimeMillis());
     }
     private void setSpeaking(boolean value) { speaking = value; if (faceView != null) faceView.invalidate(); refreshDashboard(); }
@@ -1303,8 +1310,8 @@ public class MainActivity extends Activity {
         ensureAudio(() -> micButton.postDelayed(() -> startListening(false), 400)); }
     private void toggleWake() {
         wakeEnabled = !wakeEnabled; wakeButton.setText(wakeEnabled ? "\uD83C\uDFA4 Wake ON" : "\uD83C\uDFA4 Wake OFF");
-        if (wakeEnabled) { wakeStatus.setText("Listening for “Hey Jonas” while app is open."); ensureAudio(() -> startListening(true)); }
-        else { wakeStatus.setText("Wake phrase is off."); awaitingCommand = false; manualListening = false; restartToken++; pendingWakeRest = null; stopListening(); }
+        if (wakeEnabled) { getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wakeStatus.setText("Listening for “Hey Jonas” while app is open."); ensureAudio(() -> startListening(true)); }
+        else { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wakeStatus.setText("Wake phrase is off."); awaitingCommand = false; manualListening = false; restartToken++; pendingWakeRest = null; stopListening(); }
     }
     private void sessionWatchdog(int gen) {
         micButton.postDelayed(() -> {
@@ -1338,24 +1345,76 @@ public class MainActivity extends Activity {
         ask(cmd.trim());
         return true;
     }
+    // Complete, unambiguous commands safe to run from a partial result
+    // without waiting for the final result (which often never arrives).
+    private boolean isKnownCommand(String spoken) {
+        if (spoken == null) return false;
+        String l = spoken.toLowerCase(Locale.ROOT).trim();
+        if (l.length() < 3 || isOwnEcho(l) || (isWakeLike(l) && restAfterWake(l).isEmpty())) return false;
+        String[] apps = {"facebook","ফেসবুক","youtube","ইউটিউব","whatsapp","হোয়াটসঅ্যাপ","messenger","মেসেঞ্জার","instagram","ইনস্টাগ্রাম","chrome","ক্রোম","camera","ক্যামেরা","settings","সেটিং","calculator","ক্যালকুলেটর","gallery","গ্যালারি"};
+        boolean openWord = l.contains("খোল") || l.contains("open") || l.contains("চালু কর") || l.contains("ওপেন");
+        if (openWord) for (String a : apps) if (l.contains(a)) return true;
+        if ((l.contains("টর্চ") || l.contains("torch") || l.contains("ফ্ল্যাশ")) && (l.contains("জ্বাল") || l.contains("বন্ধ") || l.contains("on") || l.contains("off") || l.contains("নিভা"))) return true;
+        if (l.contains("কয়টা বাজে") || l.contains("কয়টা বাজ") || l.contains("সময় কত")) return true;
+        if ((l.contains("ভলিউম") || l.contains("volume") || l.contains("সাউন্ড")) && (l.contains("বাড়া") || l.contains("কমা") || l.contains("up") || l.contains("down") || l.contains("mute"))) return true;
+        if ((l.contains("গান") || l.contains("song")) && (l.contains("চালাও") || l.contains("বাজাও") || l.contains("play"))) return true;
+        if (l.contains("ব্যাটারি") && (l.contains("কত") || l.contains("চার্জ"))) return true;
+        return false;
+    }
+    private void checkOnDeviceSupport() {
+        // API 33+: ask whether on-device recognition supports bn-BD.
+        // Only then prefer it (faster, no network); otherwise cloud bn-BD
+        // is far more accurate than an on-device model without Bangla.
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 33
+                    && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                SpeechRecognizer probe = SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+                Intent q = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                q.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+                probe.checkRecognitionSupport(q, getMainExecutor(),
+                    new SpeechRecognizer.RecognitionSupportCallback() {
+                        public void onSupportResult(SpeechRecognizer.RecognitionSupport support) {
+                            onDeviceBnSupported = support.getSupportedOnDeviceLanguages().contains("bn-BD")
+                                || support.getInstalledOnDeviceLanguages().contains("bn-BD");
+                            debug("onDevice bn-BD supported=" + onDeviceBnSupported);
+                            try { probe.destroy(); } catch (Exception ignored) {}
+                        }
+                        public void onError(int error) {
+                            debug("onDevice support check error=" + error);
+                            try { probe.destroy(); } catch (Exception ignored) {}
+                        }
+                    });
+            }
+        } catch (Exception e) { log("onDevice check failed " + e); }
+    }
     private void startListening(boolean wakeMode) {
         if (!audioGranted()) { lastError = "mic permission missing"; debug("start blocked: no mic permission"); requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_AUDIO); return; }
         if (listening) { debug("start skipped already listening wakeMode=" + wakeMode); return; }
         if (speaking || (tts != null && ttsReady && tts.isSpeaking())) { debug("start deferred: TTS speaking"); if (voiceLoopEnabled()) scheduleRestart(500, wakeMode); return; }
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { lastError = "recognizer unavailable"; debug("recognizer unavailable"); Toast.makeText(this, "Speech recognition is not available on this device.", Toast.LENGTH_LONG).show(); return; }
-        stopListening();
+        // Reuse one recognizer: destroy+recreate each session caused
+        // long dead gaps (and a beep) where commands were lost.
+        if (recognizer != null) { try { recognizer.cancel(); } catch (Exception ignored) {} }
         listening = true;
         sessionStartedAt = System.currentTimeMillis();
         lastRecognizerEventAt = sessionStartedAt;
         lastPartial = "";
+        maxRms = -99f;
         final int gen = ++listenGeneration;
         debug("startListening gen=" + gen + " wakeMode=" + wakeMode + " awaiting=" + awaitingCommand);
         sessionWatchdog(gen);
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        if (recognizer == null) {
+            recognizer = (onDeviceBnSupported && android.os.Build.VERSION.SDK_INT >= 31)
+                    ? SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                    : SpeechRecognizer.createSpeechRecognizer(this);
+            debug("recognizer created onDevice=" + onDeviceBnSupported);
+        }
         recognizer.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle p) { if (gen != listenGeneration) return; lastRecognizerEventAt = System.currentTimeMillis(); listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JONAS" : "◉  LISTENING"); debug("onReadyForSpeech gen=" + gen); }
-            public void onBeginningOfSpeech() { if (gen == listenGeneration) { lastRecognizerEventAt = System.currentTimeMillis(); debug("onBeginningOfSpeech"); } }
-            public void onRmsChanged(float r) { if (gen == listenGeneration) lastRecognizerEventAt = System.currentTimeMillis(); }
+            public void onBeginningOfSpeech() { if (gen == listenGeneration) { lastRecognizerEventAt = System.currentTimeMillis(); if (awaitingCommand) commandDeadline = Math.max(commandDeadline, System.currentTimeMillis() + 20000); debug("onBeginningOfSpeech"); } }
+            public void onRmsChanged(float r) { if (gen != listenGeneration) return; lastRecognizerEventAt = System.currentTimeMillis(); lastRms = r; if (r > maxRms) maxRms = r;
+                long now = System.currentTimeMillis();
+                if (now - lastRmsDebugAt > 700) { lastRmsDebugAt = now; debug("rms=" + String.format(Locale.ROOT, "%.1f", r)); } }
             public void onBufferReceived(byte[] b) {}
             public void onEndOfSpeech() { if (gen != listenGeneration) return; lastRecognizerEventAt = System.currentTimeMillis(); listening = false; if (faceView != null) faceView.invalidate(); debug("onEndOfSpeech (waiting results)"); }
             public void onError(int e) {
@@ -1371,11 +1430,11 @@ public class MainActivity extends Activity {
                 if ((awaitingCommand || manualListening)
                         && (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                         && rescuePartial()) return;
-                if (manualListening) { manualListening = false; status.setText("●  ONLINE  •  GEMINI READY"); if (voiceLoopEnabled()) scheduleRestart(600, true); }
+                if (manualListening) { manualListening = false; status.setText("●  ONLINE  •  GEMINI READY"); if (voiceLoopEnabled()) scheduleRestart(150, true); }
                 else if (voiceLoopEnabled() && !isFinishing()) {
-                    long delay = (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 1200
-                            : (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 350
-                            : (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) ? 1500 : 700;
+                    long delay = (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 600
+                            : (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 60
+                            : (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) ? 800 : 250;
                     if (awaitingCommand && System.currentTimeMillis() < commandDeadline) status.setText("◉  শুনছি... কমান্ড বলুন");
                     scheduleRestart(delay, awaitingCommand ? false : true);
                 }
@@ -1391,6 +1450,18 @@ public class MainActivity extends Activity {
                 lastPartial = heard; // wake mode too: NO_MATCH rescue needs it
                 status.setText("◉  শুনছি: " + heard);
                 debug("partial: " + heard);
+                if ((awaitingCommand || manualListening) && partialExecutedGen != gen) {
+                    for (String t : a) if (isKnownCommand(t)) {
+                        partialExecutedGen = gen;
+                        String cmd = t.trim();
+                        debug("partial known command executed early: " + cmd);
+                        awaitingCommand = false; manualListening = false; lastPartial = "";
+                        status.setText("◉  শুনেছি: " + cmd);
+                        stopListening();
+                        ask(cmd);
+                        return;
+                    }
+                }
                 if (wakeMode && !awaitingCommand) {
                     for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
                         if (isWakeLike(t)) {
@@ -1417,9 +1488,12 @@ public class MainActivity extends Activity {
             public void onEvent(int t, Bundle p) {}
         });
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM); i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true); i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3); i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 3000 : 4500);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 2500 : 3500);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, wakeMode ? 1500 : 2500);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
+        i.putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", new String[]{"en-US"});
+        i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDeviceBnSupported);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 2000 : 1800);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 1400 : 1200);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, wakeMode ? 900 : 800);
         try { recognizer.startListening(i); } catch (Exception e) { lastError = "startListening threw: " + e; debug("start failed gen=" + gen); listening = false; if (voiceLoopEnabled()) scheduleRestart(1200, wakeMode); }
     }
     // Fuzzy wake matching. bn-BD recognizer hears "Hey Jonas" as e.g.
@@ -1491,25 +1565,25 @@ public class MainActivity extends Activity {
         if (a != null && !a.isEmpty()) {
             String spoken = a.get(0).trim();
             lastHeard = spoken; debug("onResults wakeMode=" + wakeMode + " spoken=" + spoken);
-            if (wakeMode && !awaitingCommand) { for (String alt : a) { if (isWakeLike(alt)) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
+            if (wakeMode && !awaitingCommand) { for (String alt : a) { if (isWakeLike(alt)) { spoken = alt.trim(); break; } } } else { for (String alt : a) { if (isKnownCommand(alt)) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
             if (wakeMode && !awaitingCommand) {
                 int wakeEnd = wakeEndIndex(spoken);
                 if (wakeEnd >= 0) {
                     String rest = spoken.substring(wakeEnd).trim();
                     if (!rest.isEmpty()) { awaitingCommand = false; ask(rest); }
                     else { lastWakeAt = System.currentTimeMillis(); log("final wake heard"); beginCommandCapture(); speak("হ্যাঁ, বলুন"); }
-                } else if (voiceLoopEnabled()) { debug("no wake word in: " + spoken); scheduleRestart(400, true); }
+                } else if (voiceLoopEnabled()) { debug("no wake word in: " + spoken); scheduleRestart(80, true); }
             } else if (isOwnEcho(spoken)) {
                 debug("own TTS echo ignored: " + spoken);
-                if (awaitingCommand && System.currentTimeMillis() < commandDeadline) scheduleRestart(400, false);
-                else if (voiceLoopEnabled()) { awaitingCommand = false; scheduleRestart(400, true); }
+                if (awaitingCommand && System.currentTimeMillis() < commandDeadline) scheduleRestart(80, false);
+                else if (voiceLoopEnabled()) { awaitingCommand = false; scheduleRestart(80, true); }
             } else if (awaitingCommand && restAfterWake(spoken).isEmpty() && isWakeLike(spoken)) {
                 debug("wake word repeated, still awaiting command");
-                scheduleRestart(400, false);
+                scheduleRestart(80, false);
             } else { awaitingCommand = false; manualListening = false; status.setText("◉  শুনেছি: " + spoken); ask(spoken); }
-        } else { debug("empty results partial=" + lastPartial); if (!((awaitingCommand || manualListening) && rescuePartial()) && voiceLoopEnabled() && !isFinishing()) scheduleRestart(500, awaitingCommand ? false : true); }
+        } else { debug("empty results partial=" + lastPartial); if (!((awaitingCommand || manualListening) && rescuePartial()) && voiceLoopEnabled() && !isFinishing()) scheduleRestart(80, awaitingCommand ? false : true); }
     }
-    private void stopListening() { listenGeneration++; if (recognizer != null) { try { recognizer.cancel(); recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } listening = false; if (micButton != null) micButton.setText("\uD83C\uDFA4"); debug("stopListening gen=" + listenGeneration); }
+    private void stopListening() { listenGeneration++; if (recognizer != null) { try { recognizer.cancel(); } catch (Exception ignored) {} } listening = false; if (micButton != null) micButton.setText("\uD83C\uDFA4"); debug("stopListening gen=" + listenGeneration); }
 
 
     private void handleWakeIntent(Intent intent) {
@@ -1572,11 +1646,11 @@ public class MainActivity extends Activity {
                 // Don't just return and hope afterTts fires: schedule capture,
                 // scheduleRestart itself defers while TTS is speaking.
                 debug("onResume: TTS speaking, scheduling capture");
-                if (voiceLoopEnabled()) scheduleRestart(600, awaitingCommand ? false : true);
+                if (voiceLoopEnabled()) scheduleRestart(200, awaitingCommand ? false : true);
                 return;
             }
             if (voiceLoopEnabled()) startListening(awaitingCommand ? false : true);
         }, 800);
     }
-    @Override protected void onDestroy() { activityResumed = false; stopListening(); if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() { activityResumed = false; stopListening(); if (recognizer != null) { try { recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
 }

@@ -177,12 +177,12 @@ public class WakeService extends Service {
     private void startListening() {
         if (!running || fired || listening) return;
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { log("recognizer unavailable"); return; }
-        stopRecognizer();
+        if (recognizer != null) { try { recognizer.cancel(); } catch (Exception ignored) {} }
         listening = true;
         lastPartial = "";
         final int gen = ++generation;
         log("start gen=" + gen);
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this);
+        if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
             public void onReadyForSpeech(Bundle p) { if (gen == generation) listening = true; }
             public void onBeginningOfSpeech() {}
@@ -200,8 +200,8 @@ public class WakeService extends Service {
                     fireWake(restAfterWake(heard));
                     return;
                 }
-                long delay = (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 2000
-                        : (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 500 : 1200;
+                long delay = (e == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) ? 600
+                        : (e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) ? 60 : 400;
                 scheduleRestart(delay);
             }
             public void onResults(Bundle b) {
@@ -209,7 +209,7 @@ public class WakeService extends Service {
                 listening = false;
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (a != null) for (String t : a) if (isWake(t)) { pendingRest = null; fireWake(restAfterWake(t)); return; }
-                scheduleRestart(400);
+                scheduleRestart(80);
             }
             public void onPartialResults(Bundle b) {
                 if (gen != generation) return;
@@ -238,11 +238,13 @@ public class WakeService extends Service {
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3500);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3000);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2000);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
+        i.putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", new String[]{"en-US"});
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900);
         try { recognizer.startListening(i); }
-        catch (Exception e) { log("start failed " + e); listening = false; scheduleRestart(1500); }
+        catch (Exception e) { log("start failed " + e); listening = false; scheduleRestart(600); }
     }
 
     @Override public void onDestroy() {
