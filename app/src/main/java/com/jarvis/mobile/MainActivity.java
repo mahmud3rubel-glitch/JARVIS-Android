@@ -165,10 +165,13 @@ public class MainActivity extends Activity {
         GradientDrawable bgGrad = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.rgb(2, 4, 3), Color.rgb(8, 18, 11), Color.rgb(0, 0, 0)});
         root.setBackground(bgGrad);
         setContentView(root);
-        // Header like reference: centered name + subtitle
-        TextView brand = new TextView(this); brand.setText("JONAS AI"); brand.setTextColor(NEON); brand.setTextSize(26); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setGravity(Gravity.CENTER); brand.setLetterSpacing(0.18f); root.addView(brand);
-        TextView sub = new TextView(this); sub.setText("YOUR PERSONAL AI COMPANION"); sub.setTextColor(0xff7dffab); sub.setLetterSpacing(0.42f); sub.setTextSize(9); sub.setGravity(Gravity.CENTER); sub.setLetterSpacing(0.3f); root.addView(sub);
-        status = new TextView(this); status.setText("\u25cf  ONLINE  \u2022  GEMINI CONNECTION PENDING"); status.setTextColor(0xff9dffc0); status.setLetterSpacing(0.12f); status.setTextSize(10); status.setGravity(Gravity.CENTER); status.setPadding(0, dp(6), 0, dp(10)); root.addView(status);
+        // Compact command-deck header: brand left, live state right.
+        LinearLayout header = new LinearLayout(this); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL); root.addView(header, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout brandStack = new LinearLayout(this); brandStack.setOrientation(LinearLayout.VERTICAL); header.addView(brandStack, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView brand = new TextView(this); brand.setText("JONAS AI"); brand.setTextColor(NEON); brand.setTextSize(23); brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD); brand.setLetterSpacing(0.18f); brandStack.addView(brand);
+        TextView sub = new TextView(this); sub.setText("PERSONAL INTELLIGENCE SYSTEM"); sub.setTextColor(0xff7dffab); sub.setLetterSpacing(0.18f); sub.setTextSize(8); brandStack.addView(sub);
+        TextView liveTag = new TextView(this); liveTag.setText("●  SYSTEM ONLINE"); liveTag.setTextColor(NEON); liveTag.setTextSize(9); liveTag.setTypeface(null, Typeface.BOLD); liveTag.setPadding(dp(9), dp(8), dp(9), dp(8)); liveTag.setBackground(round(0xff06190d, 16, NEON_DIM)); header.addView(liveTag);
+        status = new TextView(this); status.setText("◉  GEMINI CONNECTION PENDING"); status.setTextColor(0xff9dffc0); status.setLetterSpacing(0.10f); status.setTextSize(9); status.setGravity(Gravity.CENTER); status.setPadding(0, dp(5), 0, dp(7)); root.addView(status);
 
         dashboard = new TextView(this); dashboard.setTextColor(0xffc8ffd9); dashboard.setTextSize(10); dashboard.setGravity(Gravity.CENTER); dashboard.setLetterSpacing(0.08f); dashboard.setPadding(dp(8), dp(7), dp(8), dp(7)); dashboard.setBackground(hud(PANEL, NEON)); root.addView(dashboard);
         refreshDashboard();
@@ -190,7 +193,7 @@ public class MainActivity extends Activity {
 
         // Reference HUD row: left status+waveform+help, center exact face, right AI CORE + A logo
         LinearLayout hudRow = new LinearLayout(this); hudRow.setOrientation(LinearLayout.HORIZONTAL); hudRow.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams hrp = new LinearLayout.LayoutParams(-1, dp(300)); hrp.topMargin = dp(4); root.addView(hudRow, hrp);
+        LinearLayout.LayoutParams hrp = new LinearLayout.LayoutParams(-1, dp(276)); hrp.topMargin = dp(4); root.addView(hudRow, hrp);
         LinearLayout leftCol = new LinearLayout(this); leftCol.setOrientation(LinearLayout.VERTICAL);
         hudRow.addView(leftCol, new LinearLayout.LayoutParams(0, -1, 1.05f));
         sideStatus = new TextView(this); sideStatus.setTextColor(0xffd9ffe4); sideStatus.setTextSize(10); sideStatus.setPadding(dp(8), dp(8), dp(6), dp(8)); sideStatus.setBackground(hud(PANEL, NEON)); leftCol.addView(sideStatus);
@@ -906,7 +909,7 @@ public class MainActivity extends Activity {
                 if (wakeMode && !awaitingCommand) {
                     ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (a != null) for (String t : a) { String l = t.toLowerCase(Locale.ROOT);
-                        status.setText("◉  শুনছি: " + t); if ((l.contains("jonas") || l.contains("jarvis")) || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার") || l.contains("হে জার্ভিস") || l.contains("হেই জার্ভিস")) {
+                        status.setText("◉  শুনছি: " + t); if (l.contains("jonas") || l.contains("jarvis") || l.contains("জোনাস") || l.contains("জার্ভিস") || l.contains("জারভিস") || l.contains("হায়দার")) {
                             long now = System.currentTimeMillis();
                             if (now - lastWakeAt < 2500) { log("partial wake debounced"); return; }
                             lastWakeAt = now; log("partial wake heard: " + t);
@@ -926,7 +929,7 @@ public class MainActivity extends Activity {
         log("results wakeMode=" + wakeMode); listening = false; micButton.setText("\uD83C\uDFA4"); ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (a != null && !a.isEmpty()) {
             String spoken = a.get(0).trim();
-            if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if ((al.contains("jonas") || al.contains("jarvis")) || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
+            if (wakeMode && !awaitingCommand) { for (String alt : a) { String al = alt.toLowerCase(Locale.ROOT); if (al.contains("jonas") || al.contains("jarvis") || al.contains("জোনাস") || al.contains("জার্ভিস") || al.contains("হায়দার")) { spoken = alt.trim(); break; } } } String lower = spoken.toLowerCase(Locale.ROOT);
             if (wakeMode && !awaitingCommand) {
                 String[] wakes = {"hey jonas", "jonas", "হে জোনাস", "জোনাস", "হেই জোনাস", "hey jarvis", "jarvis", "হে জার্ভিস", "জার্ভিস", "হায়দার বিষ", "হায়দার বিশ্ব", "হাই জার্ভিস"};
                 int at = -1; String wakeWord = "";
