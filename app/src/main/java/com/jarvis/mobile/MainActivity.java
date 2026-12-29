@@ -469,7 +469,7 @@ public class MainActivity extends Activity {
         Button cmdNav = navButton("≡\nCOMMANDS");
         nav.addView(cmdNav, weight());
         cmdNav.setOnClickListener(v -> {
-            String list = "Commands:\n• টর্চ জ্বালাও / বন্ধ করো\n• ভলিউম বাড়াও / কমাও\n• brightness বাড়াও / কমাও\n• ফেসবুক খোলো, ইউটিউব খোলো\n• ব্যাটারি, সময়, আবহাওয়া\n• alarm 7:30, timer 5\n• মনে রাখো... / কী মনে আছে?";
+            String list = "Commands:\n• টর্চ জ্বালাও / বন্ধ করো\n• ভলিউম বাড়াও / কমাও\n• brightness বাড়াও / কমাও\n• ফেসবুক খোলো, ইউটিউব খোলো\n• ইউটিউবে Minar Rahman-এর গান চালাও\n• ব্যাটারি, সময়, আবহাওয়া\n• alarm 7:30, timer 5\n• মনে রাখো... / কী মনে আছে?";
             addMessage("JONAS", list);
         });
 
@@ -682,6 +682,49 @@ public class MainActivity extends Activity {
 
     private String phoneControl(String lower, String prompt) {
         try {
+            // YouTube song play: "YouTube-e Minar Rahman er gan chalao" / "ইউটিউবে গান চালাও" / "play song X on YouTube"
+            boolean ytMention = lower.contains("youtube") || lower.contains("ইউটিউব") || lower.contains("u tube") || lower.contains("ইউ টিউব");
+            boolean playWord = lower.contains("play") || lower.contains("chalao") || lower.contains("চালাও") || lower.contains("বাজাও") || lower.contains("lagao") || lower.contains("লাগাও") || lower.contains("শোনাও") || lower.contains("shonao") || lower.contains("গান") || lower.contains("gan") || lower.contains("song") || lower.contains("music") || lower.contains("মিউজিক");
+            boolean songOnly = (lower.contains("গান চালাও") || lower.contains("gan chalao") || lower.contains("গান বাজাও") || lower.startsWith("play ") || lower.contains("song play") || lower.contains("play song"));
+            if ((ytMention && playWord) || songOnly) {
+                String q = prompt;
+                String[] strip = {"youtube-e","youtube e","youtube a","youtube","ইউটিউবে","ইউটিউব","u tube","play song","play","song","music","মিউজিক","গান চালাও","গান বাজাও","gan chalao","চালাও","বাজাও","শোনাও","লাগাও","chalao","lagao","shonao","গান","gan","-এর"," এর "," er "," on ","please","দয়া করে","jonas","জোনাস","jarvis","জার্ভিস"};
+                for (String w : strip) q = q.replaceAll("(?i)" + java.util.regex.Pattern.quote(w), " ");
+                q = q.replaceAll("[.!?।,]+", " ").replaceAll("\\s+", " ").trim();
+                if (q.isEmpty()) q = "Bangla hit song";
+                final String query = q;
+                worker.execute(() -> {
+                    String videoId = null;
+                    try {
+                        URL u = new URL("https://www.youtube.com/results?search_query=" + URLEncoder.encode(query + " song", "UTF-8"));
+                        HttpURLConnection c = (HttpURLConnection) u.openConnection();
+                        c.setConnectTimeout(8000); c.setReadTimeout(8000);
+                        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+                        c.setRequestProperty("Accept-Language", "en-US,en;q=0.9,bn;q=0.8");
+                        StringBuilder html = new StringBuilder();
+                        try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                            char[] buf = new char[8192]; int n;
+                            while ((n = r.read(buf)) > 0 && html.length() < 900000) html.append(buf, 0, n);
+                        }
+                        c.disconnect();
+                        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"videoId\":\"([A-Za-z0-9_-]{11})\"").matcher(html);
+                        if (m.find()) videoId = m.group(1);
+                    } catch (Exception ignored) { }
+                    final String vid = videoId;
+                    runOnUiThread(() -> {
+                        try {
+                            String url;
+                            if (vid != null) url = "https://www.youtube.com/watch?v=" + vid + "&autoplay=1";
+                            else url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(query + " song", "UTF-8");
+                            Intent yt = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+                            yt.setPackage("com.google.android.youtube");
+                            try { startActivity(yt); }
+                            catch (Exception e) { yt.setPackage(null); startActivity(yt); }
+                        } catch (Exception ignored) { }
+                    });
+                });
+                return "ইউটিউবে " + query + " চালাচ্ছি।";
+            }
             // Bare "কমাও/বাড়াও/komao/barao": adjust whatever was adjusted last (default brightness)
             String bare = lower.replaceAll("[.!?। ]+$", "").trim();
             boolean bareDown = bare.equals("কমাও") || bare.equals("কমা") || bare.equals("komao") || bare.equals("koma") || bare.equals("decrease") || bare.equals("down") || bare.equals("আরো কমাও") || bare.equals("aro komao");
