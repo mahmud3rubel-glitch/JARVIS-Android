@@ -34,6 +34,8 @@ public class WakeService extends Service {
     private long lastWakeAt = 0;
     private String pendingRest = null;
     private String lastPartial = "";
+    private long lastEventAt = 0, sessionStartedAt = 0;
+    private boolean keepAliveRunning = false;
 
     private void log(String m) { Log.d("JONAS_BG_WAKE", System.currentTimeMillis() + " " + m); }
 
@@ -42,7 +44,7 @@ public class WakeService extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         createChannel();
-        Notification n = buildNotification("Listening for “Hey Jonas” in background. Tap to open JONAS.");
+        Notification n = buildNotification("Listening for “Jonas” in background. Tap to open JONAS.");
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(NOTIF_ID, n);
@@ -55,7 +57,8 @@ public class WakeService extends Service {
                 wakeLock.setReferenceCounted(false);
                 wakeLock.acquire(4 * 60 * 60 * 1000L);
             } catch (Exception ignored) {}
-            handler.postDelayed(() -> startListening(), 900); // let MainActivity recognizer release mic
+            lastEventAt = System.currentTimeMillis();
+            handler.postDelayed(() -> { startListening(); ensureKeepAlive(); }, 900); // let MainActivity recognizer release mic
         }
         return START_STICKY;
     }
@@ -65,7 +68,7 @@ public class WakeService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm.getNotificationChannel(CHANNEL) == null) {
                 NotificationChannel ch = new NotificationChannel(CHANNEL, "JONAS background wake", NotificationManager.IMPORTANCE_LOW);
-                ch.setDescription("Shows while JONAS listens for Hey Jonas in background");
+                ch.setDescription("Shows while JONAS listens for Jonas in background");
                 nm.createNotificationChannel(ch);
             }
         }
@@ -96,13 +99,13 @@ public class WakeService extends Service {
         String x = tok.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
         if (x.isEmpty()) return false;
         if (x.startsWith("হায়দার") || x.startsWith("হাইদার")) return true;
-        for (String stem : new String[]{"জোন", "জন", "জুন", "জার্ভিস", "জারভিস", "জার্ভিশ", "জারবিস"}) {
+        for (String stem : new String[]{"জোন", "জন", "জুন", "যোন", "জার্ভিস", "জারভিস", "জার্ভিশ", "জারবিস"}) {
             if (x.startsWith(stem)) {
                 String suf = x.substring(stem.length());
-                if (suf.isEmpty() || suf.matches("া|ার|াস|াশ|েস|াছ|াসের|ারের|াকে")) return true;
+                if (suf.matches("া|ার|াস|াশ|েস|াছ|াচ|াসের|ারের|াকে|াসকে")) return true;
             }
         }
-        return x.matches("jonas|jarvis|jonash|jones|jonah|jonar|jona|janus|jonus|janas|jarvish|jarbis|jarves|jonass")
+        return x.matches("jonas|jarvis|jonash|jones|jonah|jonar|jona|janus|jonus|janas|yonas|jonaas|jonass|jarvish|jarbis|jarves")
                 || (x.startsWith("jon") && x.length() <= 6)
                 || (x.startsWith("jar") && x.length() <= 7 && x.contains("v"));
     }
@@ -114,7 +117,16 @@ public class WakeService extends Service {
                 "হে জোনার", "এই জোনার", "হাই জার্ভিস", "হে জার্ভিস"};
         for (String w : phrases) { int i = lower.indexOf(w); if (i >= 0) return i + w.length(); }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(spoken);
-        while (m.find()) if (isWakeToken(m.group())) return m.end();
+        boolean first = true;
+        while (m.find()) {
+            String tok = m.group();
+            if (isWakeToken(tok)) return m.end();
+            if (first) {
+                String clean = tok.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
+                if (clean.matches("জন|জোন|জুন|যোন")) return m.end();
+            }
+            first = false;
+        }
         return -1;
     }
 
@@ -158,6 +170,25 @@ public class WakeService extends Service {
         handler.postDelayed(this::stopSelf, 800);
     }
 
+    // Mic keep-alive: recognizer sessions end by themselves and
+    // sometimes no result/error ever arrives (onEndOfSpeech only).
+    // Without this, background mic silently stayed off.
+    private void ensureKeepAlive() {
+        if (keepAliveRunning) return;
+        keepAliveRunning = true;
+        handler.postDelayed(new Runnable() {
+            public void run() {
+                if (!running || fired) { keepAliveRunning = false; return; }
+                long now = System.currentTimeMillis();
+                if (!listening && now - lastEventAt > 2500 && now - sessionStartedAt > 2500) {
+                    log("keepAlive: mic was off, restarting");
+                    startListening();
+                }
+                handler.postDelayed(this, 2000);
+            }
+        }, 2000);
+    }
+
     private void scheduleRestart(long delay) {
         final int gen = generation;
         handler.postDelayed(() -> {
@@ -179,18 +210,21 @@ public class WakeService extends Service {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) { log("recognizer unavailable"); return; }
         if (recognizer != null) { try { recognizer.cancel(); } catch (Exception ignored) {} }
         listening = true;
+        sessionStartedAt = System.currentTimeMillis();
+        lastEventAt = sessionStartedAt;
         lastPartial = "";
         final int gen = ++generation;
         log("start gen=" + gen);
         if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { if (gen == generation) listening = true; }
-            public void onBeginningOfSpeech() {}
-            public void onRmsChanged(float r) {}
+            public void onReadyForSpeech(Bundle p) { if (gen == generation) { listening = true; lastEventAt = System.currentTimeMillis(); } }
+            public void onBeginningOfSpeech() { if (gen == generation) lastEventAt = System.currentTimeMillis(); }
+            public void onRmsChanged(float r) { if (gen == generation) lastEventAt = System.currentTimeMillis(); }
             public void onBufferReceived(byte[] b) {}
-            public void onEndOfSpeech() { if (gen == generation) listening = false; }
+            public void onEndOfSpeech() { if (gen == generation) { listening = false; lastEventAt = System.currentTimeMillis(); } }
             public void onError(int e) {
                 if (gen != generation) return;
+                lastEventAt = System.currentTimeMillis();
                 log("error gen=" + gen + " code=" + e + " partial=" + lastPartial);
                 listening = false;
                 if ((e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
@@ -206,6 +240,7 @@ public class WakeService extends Service {
             }
             public void onResults(Bundle b) {
                 if (gen != generation) return;
+                lastEventAt = System.currentTimeMillis();
                 listening = false;
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (a != null) for (String t : a) if (isWake(t)) { pendingRest = null; fireWake(restAfterWake(t)); return; }
@@ -213,6 +248,7 @@ public class WakeService extends Service {
             }
             public void onPartialResults(Bundle b) {
                 if (gen != generation) return;
+                lastEventAt = System.currentTimeMillis();
                 ArrayList<String> a = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                 if (a != null && !a.isEmpty()) lastPartial = a.get(0);
                 if (a != null) for (String t : a) if (isWake(t)) {
@@ -240,9 +276,11 @@ public class WakeService extends Service {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
         i.putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", new String[]{"en-US"});
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2000);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 900);
+        // Long silence windows: one mic session stays alive much
+        // longer; partial wake still fires instantly.
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6000);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4000);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 2500);
         try { recognizer.startListening(i); }
         catch (Exception e) { log("start failed " + e); listening = false; scheduleRestart(600); }
     }

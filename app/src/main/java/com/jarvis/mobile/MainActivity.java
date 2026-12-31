@@ -149,6 +149,7 @@ public class MainActivity extends Activity {
     private long lastRmsDebugAt = 0;
     private int partialExecutedGen = -1;
     private boolean onDeviceBnSupported = false;
+    private boolean keepAliveRunning = false;
     private void log(String msg) { android.util.Log.d("JARVIS_WAKE", System.currentTimeMillis() + " " + msg); }
     private boolean voiceLoopEnabled() { return wakeEnabled || bgWakeEnabled || awaitingCommand; }
     private void debug(String event) {
@@ -194,12 +195,39 @@ public class MainActivity extends Activity {
             if (speaking || (tts != null && ttsReady && tts.isSpeaking())) { debug("restart deferred: TTS speaking"); scheduleRestart(200, wakeMode); return; }
             boolean mode = wakeMode;
             if (awaitingCommand) {
-                if (System.currentTimeMillis() > commandDeadline) { awaitingCommand = false; status.setText("◉  LISTENING FOR HEY JONAS"); mode = true; }
+                if (System.currentTimeMillis() > commandDeadline) { awaitingCommand = false; status.setText("◉  LISTENING FOR JONAS"); mode = true; }
                 else mode = false;
             }
             debug("restart wakeMode=" + mode + " awaiting=" + awaitingCommand);
             startListening(mode);
         }, delayMs);
+    }
+    // Mic keep-alive: Google recognizer sessions end on their own
+    // (silence timeout / NO_MATCH / onEndOfSpeech with no result ever
+    // arriving). Without this the mic silently stayed off after a
+    // while even though Wake was ON. Every 2s, if the voice loop is
+    // on but nothing is listening/speaking/thinking and the last
+    // recognizer event is stale, start listening again. Runs until
+    // Wake/BG wake/awaiting all turn off.
+    private void ensureKeepAlive() {
+        if (keepAliveRunning) return;
+        keepAliveRunning = true;
+        micButton.postDelayed(new Runnable() {
+            public void run() {
+                if (!voiceLoopEnabled() && !manualListening) { keepAliveRunning = false; debug("keepAlive stopped: voice loop off"); return; }
+                long now = System.currentTimeMillis();
+                boolean ttsSpeaking = speaking || (tts != null && ttsReady && tts.isSpeaking());
+                if (activityResumed && !isFinishing() && !listening && !ttsSpeaking && !thinking
+                        && pendingWakeRest == null
+                        && now - lastRecognizerEventAt > 2500
+                        && now - sessionStartedAt > 2500) {
+                    debug("keepAlive: mic was off, restarting listening");
+                    if (manualListening && now - sessionStartedAt > 20000) manualListening = false;
+                    startListening(awaitingCommand ? false : true);
+                }
+                micButton.postDelayed(this, 2000);
+            }
+        }, 2000);
     }
     private void beginCommandCapture() {
         awaitingCommand = true;
@@ -210,6 +238,7 @@ public class MainActivity extends Activity {
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         status.setText("◉  YES? SPEAK YOUR COMMAND");
         debug("beginCommandCapture");
+        ensureKeepAlive();
     }
     private String apiKey = "";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -511,7 +540,7 @@ public class MainActivity extends Activity {
         });
 
         wakeStatus = new TextView(this);
-        wakeStatus.setText(bgWakeEnabled ? "Background wake ON: Hey Jonas bolle app khulbe." : "Wake phrase works while JONAS is open. BG WAKE on korle background-eo shunbe.");
+        wakeStatus.setText(bgWakeEnabled ? "Background wake ON: Jonas bolle app khulbe." : "Wake: shudhu Jonas bollei hobe. BG WAKE on korle background-eo shunbe.");
         wakeStatus.setTextColor(0xff6fae82);
         wakeStatus.setTextSize(9);
         wakeStatus.setGravity(Gravity.CENTER);
@@ -1312,14 +1341,24 @@ public class MainActivity extends Activity {
         ensureAudio(() -> micButton.postDelayed(() -> startListening(false), 400)); }
     private void toggleWake() {
         wakeEnabled = !wakeEnabled; wakeButton.setText(wakeEnabled ? "\uD83C\uDFA4 Wake ON" : "\uD83C\uDFA4 Wake OFF");
-        if (wakeEnabled) { getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wakeStatus.setText("Listening for “Hey Jonas” while app is open."); ensureAudio(() -> startListening(true)); }
+        if (wakeEnabled) { getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wakeStatus.setText("Listening: shudhu \u201cJonas\u201d bollei hobe (Hey Jonas-o cholbe)."); ensureAudio(() -> { ensureKeepAlive(); startListening(true); }); }
         else { getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); wakeStatus.setText("Wake phrase is off."); awaitingCommand = false; manualListening = false; restartToken++; pendingWakeRest = null; stopListening(); }
     }
     private void sessionWatchdog(int gen) {
         micButton.postDelayed(() -> {
-            if (gen != listenGeneration || !listening || isFinishing()) return;
+            if (gen != listenGeneration || isFinishing()) return;
+            if (!voiceLoopEnabled() && !manualListening) return;
             long now = System.currentTimeMillis();
-            if (now - lastRecognizerEventAt > 8000) {
+            if (!listening && !speaking && !thinking && now - lastRecognizerEventAt > 4000) {
+                // Session ended (onEndOfSpeech) but no results/error ever
+                // arrived: restart instead of leaving the mic off.
+                lastError = "watchdog: session ended, no result";
+                debug("session watchdog: no result, restarting gen=" + gen);
+                if (manualListening) manualListening = false;
+                scheduleRestart(150, awaitingCommand ? false : true);
+                return;
+            }
+            if (listening && now - lastRecognizerEventAt > 8000) {
                 lastError = "watchdog: no recognizer event 8s";
                 debug("session watchdog restart gen=" + gen);
                 stopListening();
@@ -1412,7 +1451,7 @@ public class MainActivity extends Activity {
             debug("recognizer created onDevice=" + onDeviceBnSupported);
         }
         recognizer.setRecognitionListener(new RecognitionListener() {
-            public void onReadyForSpeech(Bundle p) { if (gen != listenGeneration) return; lastRecognizerEventAt = System.currentTimeMillis(); listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR HEY JONAS" : "◉  LISTENING"); debug("onReadyForSpeech gen=" + gen); }
+            public void onReadyForSpeech(Bundle p) { if (gen != listenGeneration) return; lastRecognizerEventAt = System.currentTimeMillis(); listening = true; if (faceView != null) faceView.invalidate(); refreshDashboard(); micButton.setText("\u25cf"); status.setText(wakeMode ? "◉  LISTENING FOR JONAS" : "◉  LISTENING"); debug("onReadyForSpeech gen=" + gen); }
             public void onBeginningOfSpeech() { if (gen == listenGeneration) { lastRecognizerEventAt = System.currentTimeMillis(); if (awaitingCommand) commandDeadline = Math.max(commandDeadline, System.currentTimeMillis() + 20000); debug("onBeginningOfSpeech"); } }
             public void onRmsChanged(float r) { if (gen != listenGeneration) return; lastRecognizerEventAt = System.currentTimeMillis(); lastRms = r; if (r > maxRms) maxRms = r;
                 long now = System.currentTimeMillis();
@@ -1493,9 +1532,12 @@ public class MainActivity extends Activity {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "bn-BD");
         i.putExtra("android.speech.extra.EXTRA_ADDITIONAL_LANGUAGES", new String[]{"en-US"});
         i.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, onDeviceBnSupported);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 2000 : 1800);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 1400 : 1200);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, wakeMode ? 900 : 800);
+        // Long silence windows keep one mic session alive much longer
+        // (fewer session ends, fewer dead gaps). Wake/command still
+        // trigger from partial results, so response is not delayed.
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 6000 : 3000);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, wakeMode ? 4000 : 2000);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, wakeMode ? 2500 : 1000);
         try { recognizer.startListening(i); } catch (Exception e) { lastError = "startListening threw: " + e; debug("start failed gen=" + gen); listening = false; if (voiceLoopEnabled()) scheduleRestart(1200, wakeMode); }
     }
     // Fuzzy wake matching. bn-BD recognizer hears "Hey Jonas" as e.g.
@@ -1506,14 +1548,16 @@ public class MainActivity extends Activity {
         if (t.startsWith("হায়দার") || t.startsWith("হাইদার")) return true;
         // Bengali: জন/জোন/জুন + short suffix (া, ার, াস, াশ, েস, াছ...)
         // জনার, জোনার, জোনা, জনাস, জোনাশ, জুনাস match; জনগণ/জনতা/জোনাকি do not.
-        for (String stem : new String[]{"জোন", "জন", "জুন", "জার্ভিস", "জারভিস", "জার্ভিশ", "জারবিস"}) {
+        for (String stem : new String[]{"জোন", "জন", "জুন", "যোন", "জার্ভিস", "জারভিস", "জার্ভিশ", "জারবিস"}) {
             if (t.startsWith(stem)) {
                 String suf = t.substring(stem.length());
-                if (suf.isEmpty() || suf.matches("া|ার|াস|াশ|েস|াছ|াসের|ারের|াকে")) return true;
+                // Bare "Jonas" and its mishearings: জোনাস/জনার/জোনা/জোনাছ...
+                // জনগণ/জনতা/জোনাকি/জনপ্রিয় do not match (suffix list).
+                if (suf.matches("া|ার|াস|াশ|েস|াছ|াচ|াসের|ারের|াকে|াসকে")) return true;
             }
         }
-        // Latin mishearings of jonas/jarvis
-        return t.matches("jonas|jarvis|jonash|jones|jonah|jonar|jona|janus|jonus|janas|jarvish|jarbis|jarves|jonass")
+        // Latin mishearings of jonas/jarvis (bare Jonas included)
+        return t.matches("jonas|jarvis|jonash|jones|jonah|jonar|jona|janus|jonus|janas|yonas|jonaas|jonass|jarvish|jarbis|jarves")
                 || (t.startsWith("jon") && t.length() <= 6)
                 || (t.startsWith("jar") && t.length() <= 7 && t.contains("v"));
     }
@@ -1526,7 +1570,18 @@ public class MainActivity extends Activity {
                 "হে জোনার", "এই জোনার", "হাই জার্ভিস", "হে জার্ভিস"};
         for (String w : phrases) { int i = lower.indexOf(w); if (i >= 0) return i + w.length(); }
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(spoken);
-        while (m.find()) if (isWakeToken(m.group())) return m.end();
+        boolean first = true;
+        while (m.find()) {
+            String tok = m.group();
+            if (isWakeToken(tok)) return m.end();
+            // Very short mishearings (জন/জোন/জুন) only count as the
+            // first word, so ordinary sentences with জন don't wake it.
+            if (first) {
+                String clean = tok.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{M}\\p{N}]", "");
+                if (clean.matches("জন|জোন|জুন|যোন")) return m.end();
+            }
+            first = false;
+        }
         return -1;
     }
     private boolean isWakeLike(String spoken) {
@@ -1622,7 +1677,7 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 42);
             }
             new AlertDialog.Builder(this).setTitle("Background wake")
-                .setMessage("BG WAKE on korle ekta notification thakbe ar JONAS background-e 'Hey Jonas' shunbe. Battery beshi khabe. Valo result-er jonno:\n\n1. Mic permission: Allow\n2. Notification permission: Allow\n3. Battery optimization: JONAS-er jonno 'Don't optimize / Unrestricted' koro (nicher button)\n\nScreen off thakle kichu phone-e kaj nao korte pare.")
+                .setMessage("BG WAKE on korle ekta notification thakbe ar JONAS background-e shudhu 'Jonas' bollei shunbe. Battery beshi khabe. Valo result-er jonno:\n\n1. Mic permission: Allow\n2. Notification permission: Allow\n3. Battery optimization: JONAS-er jonno 'Don't optimize / Unrestricted' koro (nicher button)\n\nScreen off thakle kichu phone-e kaj nao korte pare.")
                 .setNegativeButton("CANCEL", null)
                 .setNeutralButton("BATTERY SETTINGS", (d, w) -> {
                     try { Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS); i.setData(android.net.Uri.parse("package:" + getPackageName())); startActivity(i); }
@@ -1632,9 +1687,10 @@ public class MainActivity extends Activity {
                     bgWakeEnabled = true; prefs.edit().putBoolean("bg_wake", true).apply();
                     bgWakeButton.setText("◉  BG WAKE ON");
                     wakeEnabled = true; wakeButton.setText("\uD83C\uDFA4 Wake ON");
-                    wakeStatus.setText("Background wake ON: app bondho kore Hey Jonas bolo.");
+                    wakeStatus.setText("Background wake ON: app bondho kore Jonas bolo.");
+                    ensureKeepAlive();
                     if (!listening) startListening(true);
-                    Toast.makeText(this, "BG WAKE ON — ekhon Home chepe Hey Jonas bolo", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "BG WAKE ON — ekhon Home chepe Jonas bolo", Toast.LENGTH_LONG).show();
                 }).show();
         });
     }
@@ -1651,7 +1707,7 @@ public class MainActivity extends Activity {
                 if (voiceLoopEnabled()) scheduleRestart(200, awaitingCommand ? false : true);
                 return;
             }
-            if (voiceLoopEnabled()) startListening(awaitingCommand ? false : true);
+            if (voiceLoopEnabled()) { ensureKeepAlive(); startListening(awaitingCommand ? false : true); }
         }, 800);
     }
     @Override protected void onDestroy() { activityResumed = false; stopListening(); if (recognizer != null) { try { recognizer.destroy(); } catch (Exception ignored) {} recognizer = null; } if (tts != null) { tts.stop(); tts.shutdown(); } worker.shutdownNow(); super.onDestroy(); }
