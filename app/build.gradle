@@ -10,6 +10,37 @@ android {
         versionCode 4
         versionName '1.2.0'
     }
+
+    // Fixed signing: when the JONAS_* env vars point at a real keystore
+    // (GitHub Actions decodes it from repository secrets), every build is
+    // signed with the same key, so new APKs install over the old one
+    // without uninstalling. Without the env vars (local/fork builds) it
+    // falls back to the default debug key so the build never breaks.
+    // The keystore itself must NEVER be committed: this repo is public.
+    signingConfigs {
+        jonas {
+            def ksFile = System.getenv('JONAS_KEYSTORE_FILE')
+            if (ksFile && file(ksFile).exists()) {
+                storeFile file(ksFile)
+                storePassword System.getenv('JONAS_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('JONAS_KEY_ALIAS')
+                keyPassword System.getenv('JONAS_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            if (System.getenv('JONAS_KEYSTORE_FILE') && file(System.getenv('JONAS_KEYSTORE_FILE')).exists()) {
+                signingConfig signingConfigs.jonas
+            }
+        }
+        release {
+            minifyEnabled false
+            if (System.getenv('JONAS_KEYSTORE_FILE') && file(System.getenv('JONAS_KEYSTORE_FILE')).exists()) {
+                signingConfig signingConfigs.jonas
+            }
+        }
+    }
 }
 
 // Launcher icon: binary PNGs cannot be pushed through our tooling, so the

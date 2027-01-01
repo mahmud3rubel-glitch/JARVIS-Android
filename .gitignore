@@ -4,3 +4,8 @@ local.properties
 *.iml
 build/
 app/build/
+# Signing secrets: never commit a keystore to this public repo
+*.jks
+*.keystore
+keystore.properties
+jonas-release.jks
