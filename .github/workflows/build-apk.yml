@@ -24,7 +24,22 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Decode signing keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/jonas-release.jks"
+            echo "JONAS_KEYSTORE_FILE=$RUNNER_TEMP/jonas-release.jks" >> "$GITHUB_ENV"
+            echo "Fixed signing keystore decoded."
+          else
+            echo "No KEYSTORE_BASE64 secret yet - building with default debug key."
+          fi
       - name: Build APK
+        env:
+          JONAS_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          JONAS_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          JONAS_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle --no-daemon assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
